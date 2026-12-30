@@ -1,6 +1,6 @@
 import { ErrorDeEntrada } from '../nucleo/errores';
 import { FECHA, diasEntre, sacarFechas } from './fechas';
-import { centimos, mediana, suma, type Cronograma } from './tipos';
+import { centimos, mediana, suma, type Cronograma, type Duda } from './tipos';
 
 const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
 const MINIMO = 3;
@@ -91,17 +91,26 @@ export function leerCronograma(texto: string): Cronograma {
     return antes > 0 && antes <= MAXIMO_PRIMERA && linea.montos.some((m) => cerca(m, debia[0]!));
   });
   if (desembolso) dias[0] ??= diasEntre(desembolso.linea.fecha, filas[0]!.fecha);
-  const { otros, conOtros } = acompanantes(columnas, roles);
+  const { otros, conOtros, total } = acompanantes(columnas, roles);
+  const cuotas = filas.map((f, k) => ({
+    n: f.n,
+    fecha: f.fecha,
+    dias: dias[k]!,
+    capital: columnas[capital]![k]!,
+    interes: columnas[interes]![k]!,
+    otros: otros.map((c) => columnas[c]![k]!),
+    saldo: k + 1 < filas.length ? debia[k + 1]! : centimos(debia[k]! - columnas[capital]![k]!),
+  }));
+  const dudosas = cuotas.flatMap((c, k): Duda[] => {
+    const partes = c.capital + c.interes + (conOtros ? suma(c.otros) : 0);
+    return [
+      ...(total !== null && !cerca(columnas[total]![k]!, partes) ? [{ cuota: c.n, por: 'suma' as const }] : []),
+      ...(!cerca(debia[k]! - c.capital, c.saldo) ? [{ cuota: c.n, por: 'saldo' as const }] : []),
+    ];
+  });
   return {
-    cuotas: filas.map((f, k) => ({
-      n: f.n,
-      fecha: f.fecha,
-      dias: dias[k]!,
-      capital: columnas[capital]![k]!,
-      interes: columnas[interes]![k]!,
-      otros: otros.map((c) => columnas[c]![k]!),
-      saldo: k + 1 < filas.length ? debia[k + 1]! : centimos(debia[k]! - columnas[capital]![k]!),
-    })),
+    cuotas,
+    dudosas,
     debia: debia[0]!,
     totalConOtros: conOtros,
     sinLeer: leidas.filter((l) => !completas.includes(l) && l !== desembolso).map((l) => l.original),
@@ -144,13 +153,13 @@ function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles |
 }
 
 /** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */
-function acompanantes(columnas: Serie[], { capital, interes, debia }: Roles): { otros: number[]; conOtros: boolean } {
+function acompanantes(columnas: Serie[], { capital, interes, debia }: Roles): { otros: number[]; conOtros: boolean; total: number | null } {
   const base = mas(columnas[capital]!, columnas[interes]!);
   const queda = debia.map((s, k) => centimos(s - columnas[capital]![k]!));
   const libres = columnas.map((_, c) => c).filter((c) => c !== capital && c !== interes && !seParecen(columnas[c]!, debia) && !seParecen(columnas[c]!, queda));
   const sumas = libres.map((total) => ({ total, grupo: sumandos(columnas, libres.filter((c) => c !== total), base, columnas[total]!) })).filter((s) => s.grupo);
   const completa = sumas.sort((a, b) => b.grupo!.length - a.grupo!.length)[0];
-  if (completa?.grupo!.length) return { otros: completa.grupo!, conOtros: true };
+  if (completa?.grupo!.length) return { otros: completa.grupo!, conOtros: true, total: completa.total };
   const totales = sumas.map((s) => s.total);
-  return { otros: libres.filter((c) => !totales.includes(c) && suma(columnas[c]!) < suma(base)), conOtros: !totales.length };
+  return { otros: libres.filter((c) => !totales.includes(c) && suma(columnas[c]!) < suma(base)), conOtros: !totales.length, total: totales[0] ?? null };
 }

@@ -61,6 +61,20 @@ describe('leer un cronograma', () => {
     expect(c.sinLeer).toEqual([]);
   });
 
+  it('sabe que el total del banco puede no incluir los seguros', () => {
+    const texto = textoDe('ripley').replaceAll('293.15', '');
+    const filas = cronogramaDe('ripley').cuotas.map((c, k) => `${texto.split('\n')[k + 1]} ${(c.capital + c.interes).toFixed(2)}`);
+    expect(leerCronograma(filas.slice(0, -1).join('\n'))).toMatchObject({ totalConOtros: false, dudosas: [] });
+  });
+
+  it.each([
+    ['un interés', '304.27', '804.27', [{ cuota: 3, por: 'suma' }]],
+    ['un capital', '445.82', '448.82', [{ cuota: 5, por: 'suma' }, { cuota: 5, por: 'saldo' }]],
+  ])('señala %s mal copiado', (_, bien, mal, dudosas) => {
+    expect(cronogramaDe('paita-antes').dudosas).toEqual([]);
+    expect(leerCronograma(textoDe('paita-antes').replace(bien, mal)).dudosas).toEqual(dudosas);
+  });
+
   it('avisa qué fila no pudo leer', () => {
     const texto = textoDe('paita-antes').replace('\t424.57\t', '\t\t');
     expect(leerCronograma(texto).sinLeer[0]).toContain('03/05/2021');

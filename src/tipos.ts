@@ -17,6 +17,14 @@ export interface Cronograma {
   totalConOtros: boolean;
   /** Líneas con fecha que no se pudieron leer. */
   sinLeer: string[];
+  /** Cuotas cuyas cifras no cuadran entre sí. Un banco no las publica así: casi siempre es una cifra mal copiada. */
+  dudosas: Duda[];
+}
+
+export interface Duda {
+  cuota: number;
+  /** `suma`: capital, interés y cargos no dan el total. `saldo`: la deuda no baja lo que dice el capital. */
+  por: 'suma' | 'saldo';
 }
 
 /** Cómo cobra el interés el banco: por los días que pasaron o lo mismo cada mes. */
