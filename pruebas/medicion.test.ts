@@ -3,7 +3,7 @@ import { ErrorDeEntrada } from '../../src/prestamo';
 import { azar, ERRORES, inventar, juzgar, type Falla } from './banco';
 
 const CASOS = 200;
-const SEMILLA = 50_000;
+const SEMILLA = 500_000;
 const NOMBRES: Record<Falla, string> = {
   ninguno: 'Todo bien',
   'sin-aplicar': 'El pago nunca se aplicó',
@@ -75,7 +75,7 @@ describe('medición', () => {
         '- De bancos reales hay cinco cronogramas publicados (Ripley, BBVA y Caja Paita) y cuatro repartos de un pago (esos tres y Caja Tacna). Todos cuadran.',
         '- Falta probarlo con cronogramas de personas.',
         '- Solo soles, un pago anticipado a la vez y un préstamo al día, sin cuotas vencidas.',
-        '- Con dos o tres cuotas por pagar puede no reconocer las columnas. En ese caso lo dice.',
+        '- Con dos o tres cuotas por pagar y otro orden de columnas, puede no reconocerlas.',
         '',
       ].join('\n'),
     ).toMatchFileSnapshot('../../docs/medicion.md');

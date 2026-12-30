@@ -4,16 +4,16 @@ La escribe `pruebas/prestamo/medicion.test.ts`, y la prueba falla si los número
 
 | Lo que hizo el banco | Marcados | Con la causa correcta | No se pudo leer | Error al calcular lo que se paga de más (mediana) |
 |---|---|---|---|---|
-| Todo bien | 0 | 199 | 1 | — |
-| El pago nunca se aplicó | 200 | 200 | 0 | 0.3 % |
-| Se usó para adelantar cuotas | 200 | 200 | 0 | 7.6 % |
-| Llegó menos al capital | 200 | 200 | 0 | 0.0 % |
-| Se redujo lo que no se pidió | 199 | 199 | 1 | 0.1 % |
-| Subió la tasa | 199 | 199 | 1 | 0.6 % |
-| Cobra dos veces los mismos días | 200 | 200 | 0 | 0.7 % |
-| Un interés inflado en una cuota | 199 | 199 | 1 | 3.4 % |
+| Todo bien | 0 | 200 | 0 | — |
+| El pago nunca se aplicó | 200 | 200 | 0 | 0.4 % |
+| Se usó para adelantar cuotas | 200 | 200 | 0 | 8.9 % |
+| Llegó menos al capital | 200 | 200 | 0 | 0.2 % |
+| Se redujo lo que no se pidió | 200 | 200 | 0 | 0.5 % |
+| Subió la tasa | 200 | 200 | 0 | 1.2 % |
+| Cobra dos veces los mismos días | 200 | 200 | 0 | 1.4 % |
+| Un interés inflado en una cuota | 200 | 200 | 0 | 8.9 % |
 
-Con un dígito mal copiado en un cronograma correcto: avisa que se revise en 194 casos, no lo nota en 5 y culpa al banco en 1.
+Con un dígito mal copiado en un cronograma correcto: avisa que se revise en 182 casos, no lo nota en 17 y culpa al banco en 1.
 
 ## Qué no dice
 
@@ -21,4 +21,4 @@ Con un dígito mal copiado en un cronograma correcto: avisa que se revise en 194
 - De bancos reales hay cinco cronogramas publicados (Ripley, BBVA y Caja Paita) y cuatro repartos de un pago (esos tres y Caja Tacna). Todos cuadran.
 - Falta probarlo con cronogramas de personas.
 - Solo soles, un pago anticipado a la vez y un préstamo al día, sin cuotas vencidas.
-- Con dos o tres cuotas por pagar puede no reconocer las columnas. En ese caso lo dice.
+- Con dos o tres cuotas por pagar y otro orden de columnas, puede no reconocerlas.

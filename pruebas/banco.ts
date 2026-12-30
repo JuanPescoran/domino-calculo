@@ -103,6 +103,7 @@ export function inventar(semilla: number, falla: Falla): Caso {
 }
 
 export function juzgar({ antes, despues, pago }: Caso): { hallados: Hallazgo['que'][]; deMas: number; dudas: number } {
-  const v = comprobarPago(leerCronograma(antes), pago, leerCronograma(despues));
+  const anterior = leerCronograma(antes);
+  const v = comprobarPago(anterior, pago, leerCronograma(despues, anterior));
   return { hallados: v.hallazgos.map((h) => h.que), deMas: v.deMas, dudas: v.dudas.length };
 }
