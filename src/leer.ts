@@ -148,21 +148,23 @@ function sumandos(columnas: Serie[], libres: number[], base: Serie, total: Serie
 }
 
 function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
-  const hallados: (Roles & { eslabones: number; monto: number })[] = [];
+  const hallados: (Roles & { eslabones: number; respaldo: number; monto: number })[] = [];
   const todas = columnas.map((_, c) => c);
   todas.filter((c) => suma(columnas[c]!) > 0).forEach((c) => {
     const capital = columnas[c]!;
     const cadenas = columnas.flatMap((s, k) => (k === c ? [] : (cadena(s, capital) ?? [])));
     const mejor = cadenas.sort((a, b) => b.eslabones - a.eslabones)[0];
-    let queda = suma(capital);
-    const debia = mejor?.debia ?? capital.map((v) => { const antes = centimos(queda); queda -= v; return antes; });
+    let resta = suma(capital);
+    const debia = mejor?.debia ?? capital.map((v) => { const antes = centimos(resta); resta -= v; return antes; });
+    const queda = debia.map((s, k) => centimos(s - capital[k]!));
+    const respaldo = Math.max(...columnas.flatMap((s) => [iguales(s, debia), iguales(s, queda)]));
     for (const i of todas) {
       if (i === c || variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE) continue;
       const esTotal = sumandos(columnas, todas.filter((o) => o !== i && o !== c), capital, columnas[i]!)?.length;
-      if (!esTotal) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, monto: suma(columnas[i]!) });
+      if (!esTotal) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, respaldo, monto: suma(columnas[i]!) });
     }
   });
-  return hallados.sort((a, b) => b.eslabones - a.eslabones || b.monto - a.monto)[0] ?? null;
+  return hallados.sort((a, b) => b.eslabones - a.eslabones || b.respaldo - a.respaldo || b.monto - a.monto)[0] ?? null;
 }
 
 /** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */

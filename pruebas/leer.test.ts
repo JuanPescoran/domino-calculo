@@ -77,8 +77,10 @@ describe('leer un cronograma', () => {
 
   it('una cifra mal copiada se nota aunque solo queden tres cuotas', () => {
     const lineas = textoDe('paita-antes').trim().split('\n').slice(-3).join('\n');
-    for (const [bien, mal] of [['692.58', '697.58'], ['36.26', '86.26'], ['710.48\n', '770.48\n'], ['733.83', '133.83']] as const) {
-      expect(leerCronograma(lineas.replace(bien, mal)).dudosas, mal).not.toEqual([]);
+    for (const [bien, mal] of [['692.58', '697.58'], ['36.26', '86.26'], ['710.48\n', '770.48\n'], ['710.48\n', '710.98\n'], ['733.83', '133.83']] as const) {
+      const c = leerCronograma(lineas.replace(bien, mal));
+      expect(c.dudosas, mal).not.toEqual([]);
+      expect(c.cuotas[1]!.capital).toBe(mal === '697.58' ? 697.58 : 692.58);
     }
   });
 
