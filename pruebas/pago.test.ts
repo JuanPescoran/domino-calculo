@@ -10,6 +10,7 @@ const quedan = (fecha: string, saldo: number, siguiente: string, otros: number[]
   debia: saldo + 100,
   totalConOtros: true,
   sinLeer: [],
+  dudosas: [],
   cuotas: [
     { n: 1, fecha, dias: 30, capital: 100, interes: 10, otros, saldo },
     { n: 2, fecha: siguiente, dias: 30, capital: 100, interes: 10, otros, saldo: saldo - 100 },
