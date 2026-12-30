@@ -27,6 +27,15 @@ describe('hallar la tasa', () => {
       { seed: 7, numRuns: 150 },
     ));
 
+  it('con la tasa anterior, un interés cambiado entre cuatro cuotas no la mueve', () => {
+    const tasa = hallarTasa(cronogramaDe('paita-antes'));
+    const c = cronogramaDe('paita-menos-plazo');
+    const [a, b, ...otras] = c.cuotas.slice(-4);
+    const cortas = { ...c, debia: a!.saldo + a!.capital, cuotas: [a!, { ...b!, interes: b!.interes * 1.2 }, ...otras] };
+    expect(hallarTasa(cortas, tasa)).toBe(tasa);
+    expect(revisarCuotas(cortas, tasa).map((d) => d.cuota)).toEqual([b!.n]);
+  });
+
   it('pide más cuotas cuando no alcanza', () => {
     const c = cronogramaDe('bbva');
     expect(() => hallarTasa({ ...c, cuotas: c.cuotas.slice(0, 1) })).toThrow('al menos dos cuotas');

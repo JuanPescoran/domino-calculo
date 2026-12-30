@@ -14,28 +14,35 @@ const interesDeCuota = (tasa: Tasa, saldo: number, dias: number | null) =>
 const teaDe = (conteo: Tasa['conteo'], porPeriodo: number) =>
   Math.expm1(Math.log1p(porPeriodo) * (conteo === 'dias' ? DIAS_DEL_ANIO : 12));
 
-/** Halla la tasa que explica los intereses del cronograma, sin preguntársela a la persona. */
-export function hallarTasa(cronograma: Cronograma): Tasa {
+/** Halla la tasa que explica los intereses del cronograma. Si la tasa del cronograma anterior calza en la mitad de las cuotas, es la misma. */
+export function hallarTasa(cronograma: Cronograma, anterior?: Tasa): Tasa {
   let debia = cronograma.debia;
   const filas = cronograma.cuotas.map((c) => {
     const fila = { interes: c.interes, debia, dias: c.dias };
     debia = c.saldo;
     return fila;
   }).filter((f) => f.debia > 0 && f.interes > 0);
-  const opciones = (['dias', 'meses'] as const).flatMap((conteo) => {
+  if (anterior) {
+    const usables = filas.filter((f) => anterior.conteo === 'meses' || f.dias);
+    if (usables.length && usables.filter((f) => calza(anterior, f)).length >= usables.length / 2) return anterior;
+  }
+  const conteos: readonly Tasa['conteo'][] = anterior ? [anterior.conteo] : ['dias', 'meses'];
+  const opciones = conteos.flatMap((conteo) => {
     const usables = filas.filter((f) => conteo === 'meses' || f.dias);
     if (usables.length < 2) return [];
     const tasas = usables.map((f) => Math.expm1(Math.log1p(f.interes / f.debia) / (conteo === 'dias' ? f.dias! : 1)));
     const grandes = usables.map((f, k) => ({ peso: f.debia, tasa: tasas[k]! })).sort((a, b) => b.peso - a.peso);
     const porPeriodo = afinar(conteo, mediana(grandes.slice(0, Math.max(2, Math.ceil(grandes.length / 2))).map((g) => g.tasa)), usables);
     const tasa = { conteo, porPeriodo, tea: teaDe(conteo, porPeriodo) };
-    const errores = usables.map((f) => Math.abs(interesDeCuota(tasa, f.debia, f.dias) - f.interes));
-    return [{ tasa, fallan: errores.filter((e) => e > 0.05).length / usables.length, error: mediana(errores) }];
+    const error = mediana(usables.map((f) => Math.abs(interesDeCuota(tasa, f.debia, f.dias) - f.interes)));
+    return [{ tasa, fallan: usables.filter((f) => !calza(tasa, f)).length / usables.length, error }];
   });
   const mejor = opciones.sort((a, b) => a.fallan - b.fallan || a.error - b.error)[0];
   if (!mejor) throw new ErrorDeEntrada('cronograma', 'Necesito al menos dos cuotas con interés para hallar la tasa.');
   return mejor.tasa;
 }
+
+const calza = (tasa: Tasa, f: { interes: number; debia: number; dias: number | null }) => Math.abs(interesDeCuota(tasa, f.debia, f.dias) - f.interes) <= 0.05;
 
 /** Ajusta la tasa para que la suma de los intereses que ya calzan sea exacta. */
 function afinar(conteo: Tasa['conteo'], inicial: number, filas: { interes: number; debia: number; dias: number | null }[]): number {
