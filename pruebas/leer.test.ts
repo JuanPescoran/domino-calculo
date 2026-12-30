@@ -20,6 +20,15 @@ describe('leer un cronograma', () => {
     expect(c.sinLeer).toEqual([]);
   });
 
+  it.each(['ripley', 'bbva', 'paita-antes'])('%s: basta con pegar cuatro cuotas seguidas', (banco) => {
+    const [completo, lineas] = [cronogramaDe(banco), textoDe(banco).trim().split('\n').slice(1)];
+    for (let k = 0; k + 4 <= lineas.length; k++) {
+      const parte = leerCronograma(lineas.slice(k, k + 4).join('\n'));
+      const columnas = ({ n, capital, interes, otros }: (typeof parte.cuotas)[number]) => ({ n, capital, interes, otros });
+      expect(parte.cuotas.map(columnas)).toEqual(completo.cuotas.slice(k, k + 4).map(columnas));
+    }
+  });
+
   it('separa los seguros aunque la cuota no los incluya', () => {
     const c = cronogramaDe('ripley');
     expect(c.cuotas[0]!.otros).toEqual([24]);

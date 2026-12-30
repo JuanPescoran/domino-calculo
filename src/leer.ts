@@ -7,6 +7,7 @@ const MINIMO = 3;
 const IGUALES = 0.8;
 const ALTO_AL_MES = 0.25;
 const MAXIMO_PRIMERA = 120;
+const CASI_CONSTANTE = 0.1;
 
 interface Linea {
   n: number;
@@ -113,37 +114,43 @@ interface Roles {
   debia: number[];
 }
 
+const mas = (a: Serie, b: Serie) => a.map((v, k) => v + b[k]!);
+
+/** Las columnas que sumadas a `base` dan `total`, prefiriendo la suma con más columnas. */
+function sumandos(columnas: Serie[], libres: number[], base: Serie, total: Serie): number[] | null {
+  let mejor: number[] | null = null;
+  for (let mascara = 0; mascara < 1 << Math.min(libres.length, 8); mascara++) {
+    const grupo = libres.filter((_, b) => mascara & (1 << b));
+    if (grupo.length > (mejor?.length ?? -1) && seParecen(total, grupo.reduce((t, c) => mas(t, columnas[c]!), base))) mejor = grupo;
+  }
+  return mejor;
+}
+
 function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
   const hallados: (Roles & { porSaldo: boolean; monto: number })[] = [];
-  columnas.forEach((capital, c) => {
-    if (suma(capital) <= 0) return;
+  const todas = columnas.map((_, c) => c);
+  todas.filter((c) => suma(columnas[c]!) > 0).forEach((c) => {
+    const capital = columnas[c]!;
     const saldos = columnas.map((s, k) => (k === c ? null : cadena(s, capital))).find(Boolean);
     let queda = suma(capital);
     const debia = saldos ?? capital.map((v) => { const antes = centimos(queda); queda -= v; return antes; });
-    columnas.forEach((interes, i) => {
-      if (i !== c && variacion(interes, debia, dias) < 0.02) {
-        hallados.push({ capital: c, interes: i, debia, porSaldo: !!saldos, monto: suma(interes) });
-      }
-    });
+    for (const i of todas) {
+      if (i === c || variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE) continue;
+      const esTotal = sumandos(columnas, todas.filter((o) => o !== i && o !== c), capital, columnas[i]!)?.length;
+      if (!esTotal) hallados.push({ capital: c, interes: i, debia, porSaldo: !!saldos, monto: suma(columnas[i]!) });
+    }
   });
-  hallados.sort((a, b) => Number(b.porSaldo) - Number(a.porSaldo) || b.monto - a.monto);
-  return hallados[0] ?? null;
+  return hallados.sort((a, b) => Number(b.porSaldo) - Number(a.porSaldo) || b.monto - a.monto)[0] ?? null;
 }
 
 /** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */
 function acompanantes(columnas: Serie[], { capital, interes, debia }: Roles): { otros: number[]; conOtros: boolean } {
-  const base = columnas[capital]!.map((v, k) => v + columnas[interes]![k]!);
+  const base = mas(columnas[capital]!, columnas[interes]!);
   const queda = debia.map((s, k) => centimos(s - columnas[capital]![k]!));
   const libres = columnas.map((_, c) => c).filter((c) => c !== capital && c !== interes && !seParecen(columnas[c]!, debia) && !seParecen(columnas[c]!, queda));
-  let mejor: number[] | null = null;
-  let totales: number[] = [];
-  for (let mascara = 0; mascara < 1 << Math.min(libres.length, 8); mascara++) {
-    const grupo = libres.filter((_, b) => mascara & (1 << b));
-    const total = base.map((v, k) => v + suma(grupo.map((c) => columnas[c]![k]!)));
-    const iguales = libres.filter((c) => !grupo.includes(c) && seParecen(columnas[c]!, total));
-    if (iguales.length && grupo.length >= (mejor?.length ?? 0)) [mejor, totales] = [grupo, iguales];
-  }
-  if (mejor?.length) return { otros: mejor, conOtros: true };
-  const sueltas = libres.filter((c) => !totales.includes(c) && suma(columnas[c]!) < suma(base));
-  return { otros: sueltas, conOtros: !totales.length };
+  const sumas = libres.map((total) => ({ total, grupo: sumandos(columnas, libres.filter((c) => c !== total), base, columnas[total]!) })).filter((s) => s.grupo);
+  const completa = sumas.sort((a, b) => b.grupo!.length - a.grupo!.length)[0];
+  if (completa?.grupo!.length) return { otros: completa.grupo!, conOtros: true };
+  const totales = sumas.map((s) => s.total);
+  return { otros: libres.filter((c) => !totales.includes(c) && suma(columnas[c]!) < suma(base)), conOtros: !totales.length };
 }
