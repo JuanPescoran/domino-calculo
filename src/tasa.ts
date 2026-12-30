@@ -11,7 +11,8 @@ export function interesDe(tasa: Tasa, saldo: number, dias: number): number {
 const esMesEntero = (dias: number | null) => dias === null || (dias > 27 && dias < 32);
 const periodos = (conteo: Tasa['conteo'], dias: number | null) => (conteo === 'dias' ? dias! : esMesEntero(dias) ? 1 : dias! / 30);
 
-const interesDeCuota = (tasa: Tasa, saldo: number, dias: number | null) =>
+/** Interés de una cuota completa del cronograma. */
+export const interesDeCuota = (tasa: Tasa, saldo: number, dias: number | null) =>
   saldo * Math.expm1(Math.log1p(tasa.porPeriodo) * periodos(tasa.conteo, dias));
 
 const teaDe = (conteo: Tasa['conteo'], porPeriodo: number) =>
