@@ -75,6 +75,13 @@ describe('leer un cronograma', () => {
     expect(leerCronograma(textoDe('paita-antes').replace(bien, mal)).dudosas).toEqual(dudosas);
   });
 
+  it('una cifra mal copiada se nota aunque solo queden tres cuotas', () => {
+    const lineas = textoDe('paita-antes').trim().split('\n').slice(-3).join('\n');
+    for (const [bien, mal] of [['692.58', '697.58'], ['36.26', '86.26'], ['710.48\n', '770.48\n'], ['733.83', '133.83']] as const) {
+      expect(leerCronograma(lineas.replace(bien, mal)).dudosas, mal).not.toEqual([]);
+    }
+  });
+
   it('avisa qué fila no pudo leer', () => {
     const texto = textoDe('paita-antes').replace('\t424.57\t', '\t\t');
     expect(leerCronograma(texto).sinLeer[0]).toContain('03/05/2021');

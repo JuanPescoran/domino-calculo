@@ -4,7 +4,7 @@ import { centimos, mediana, suma, type Cronograma, type Duda } from './tipos';
 
 const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
 const MINIMO = 3;
-const IGUALES = 0.8;
+const PARTE_CON_ERROR = 0.2;
 const ALTO_AL_MES = 0.25;
 const MAXIMO_PRIMERA = 120;
 const CASI_CONSTANTE = 0.1;
@@ -18,7 +18,9 @@ interface Linea {
 type Serie = readonly number[];
 
 const cerca = (a: number, b: number) => Math.abs(a - b) < 0.02;
-const seParecen = (a: Serie, b: Serie) => a.filter((v, k) => cerca(v, b[k]!)).length >= IGUALES * a.length;
+const iguales = (a: Serie, b: Serie) => a.filter((v, k) => cerca(v, b[k]!)).length;
+/** Iguales salvo unas pocas cifras mal copiadas: una como mínimo, o la quinta parte. */
+const seParecen = (a: Serie, b: Serie) => iguales(a, b) >= Math.max(2, a.length - Math.max(1, Math.floor(a.length * PARTE_CON_ERROR)));
 
 function leerLinea(linea: string, orden: number): Linea | null {
   const { fechas, resto } = sacarFechas(linea);
@@ -29,13 +31,21 @@ function leerLinea(linea: string, orden: number): Linea | null {
   return { n: n ? Number(n) : orden, fecha: fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
 }
 
-/** Saldo antes de cada cuota, si `saldos` y `capital` forman una cadena. */
-function cadena(saldos: Serie, capital: Serie): number[] | null {
-  const n = saldos.length;
-  const despues = saldos.slice(1).filter((s, k) => cerca(saldos[k]! - capital[k + 1]!, s)).length;
-  if (despues >= IGUALES * (n - 1)) return saldos.map((s, k) => (k ? saldos[k - 1]! : centimos(s + capital[k]!)));
-  const antes = saldos.slice(1).filter((s, k) => cerca(saldos[k]! - capital[k]!, s)).length;
-  return antes >= IGUALES * (n - 1) ? [...saldos] : null;
+interface Cadena {
+  debia: number[];
+  eslabones: number;
+}
+
+/** Saldo antes de cada cuota, si `saldos` baja lo que dice `capital`. Una cifra mal copiada rompe hasta dos eslabones. */
+function cadena(saldos: Serie, capital: Serie): Cadena | null {
+  const total = saldos.length - 1;
+  const minimo = Math.max(1, total - Math.max(2, Math.floor(total * PARTE_CON_ERROR)));
+  const despues = iguales(saldos.slice(1), saldos.slice(1).map((_, k) => saldos[k]! - capital[k + 1]!));
+  const antes = iguales(saldos.slice(1), saldos.slice(1).map((_, k) => saldos[k]! - capital[k]!));
+  if (Math.max(despues, antes) < minimo) return null;
+  return despues >= antes
+    ? { eslabones: despues, debia: saldos.map((s, k) => (k ? saldos[k - 1]! : centimos(s + capital[k]!))) }
+    : { eslabones: antes, debia: [...saldos] };
 }
 
 /** Cuánto varía la tasa que saldría si `interes` fuera el interés sobre `debia`. 0 es una tasa constante. */
@@ -101,11 +111,13 @@ export function leerCronograma(texto: string): Cronograma {
     otros: otros.map((c) => columnas[c]![k]!),
     saldo: k + 1 < filas.length ? debia[k + 1]! : centimos(debia[k]! - columnas[capital]![k]!),
   }));
+  const queda = debia.map((s, k) => centimos(s - columnas[capital]![k]!));
+  const referencias = columnas.flatMap((columna) => [debia, queda].filter((r) => seParecen(columna, r)).slice(0, 1).map((r) => ({ columna, r })));
   const dudosas = cuotas.flatMap((c, k): Duda[] => {
     const partes = c.capital + c.interes + (conOtros ? suma(c.otros) : 0);
     return [
       ...(total !== null && !cerca(columnas[total]![k]!, partes) ? [{ cuota: c.n, por: 'suma' as const }] : []),
-      ...(!cerca(debia[k]! - c.capital, c.saldo) ? [{ cuota: c.n, por: 'saldo' as const }] : []),
+      ...(!cerca(queda[k]!, c.saldo) || referencias.some(({ columna, r }) => !cerca(columna[k]!, r[k]!)) ? [{ cuota: c.n, por: 'saldo' as const }] : []),
     ];
   });
   return {
@@ -136,20 +148,21 @@ function sumandos(columnas: Serie[], libres: number[], base: Serie, total: Serie
 }
 
 function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
-  const hallados: (Roles & { porSaldo: boolean; monto: number })[] = [];
+  const hallados: (Roles & { eslabones: number; monto: number })[] = [];
   const todas = columnas.map((_, c) => c);
   todas.filter((c) => suma(columnas[c]!) > 0).forEach((c) => {
     const capital = columnas[c]!;
-    const saldos = columnas.map((s, k) => (k === c ? null : cadena(s, capital))).find(Boolean);
+    const cadenas = columnas.flatMap((s, k) => (k === c ? [] : (cadena(s, capital) ?? [])));
+    const mejor = cadenas.sort((a, b) => b.eslabones - a.eslabones)[0];
     let queda = suma(capital);
-    const debia = saldos ?? capital.map((v) => { const antes = centimos(queda); queda -= v; return antes; });
+    const debia = mejor?.debia ?? capital.map((v) => { const antes = centimos(queda); queda -= v; return antes; });
     for (const i of todas) {
       if (i === c || variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE) continue;
       const esTotal = sumandos(columnas, todas.filter((o) => o !== i && o !== c), capital, columnas[i]!)?.length;
-      if (!esTotal) hallados.push({ capital: c, interes: i, debia, porSaldo: !!saldos, monto: suma(columnas[i]!) });
+      if (!esTotal) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, monto: suma(columnas[i]!) });
     }
   });
-  return hallados.sort((a, b) => Number(b.porSaldo) - Number(a.porSaldo) || b.monto - a.monto)[0] ?? null;
+  return hallados.sort((a, b) => b.eslabones - a.eslabones || b.monto - a.monto)[0] ?? null;
 }
 
 /** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */
