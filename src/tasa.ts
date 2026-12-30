@@ -62,20 +62,15 @@ function afinar(conteo: Tasa['conteo'], inicial: number, filas: { interes: numbe
   return (bajo + alto) / 2;
 }
 
-/** Cuotas cuyo saldo o interés no sale de la cuenta. */
+/** Cuotas cuyo interés no sale de la cuenta. */
 export function revisarCuotas(cronograma: Cronograma, tasa: Tasa): Desvio[] {
-  const desvios: Desvio[] = [];
   let debia = cronograma.debia;
-  for (const c of cronograma.cuotas) {
-    const saldo = centimos(debia - c.capital);
-    if (Math.abs(saldo - c.saldo) > 0.015) desvios.push({ cuota: c.n, que: 'saldo', escrito: c.saldo, esperado: saldo });
-    if (tasa.conteo === 'meses' || c.dias) {
-      const interes = centimos(interesDeCuota(tasa, debia, c.dias));
-      if (Math.abs(interes - c.interes) > Math.max(0.05, 0.002 * interes)) {
-        desvios.push({ cuota: c.n, que: 'interes', escrito: c.interes, esperado: interes });
-      }
-    }
+  return cronograma.cuotas.flatMap((c) => {
+    const saldo = debia;
     debia = c.saldo;
-  }
-  return desvios;
+    if (tasa.conteo === 'dias' && !c.dias) return [];
+    const esperado = centimos(interesDeCuota(tasa, saldo, c.dias));
+    const difiere = Math.abs(esperado - c.interes) > Math.max(0.05, 0.002 * esperado);
+    return difiere ? [{ cuota: c.n, escrito: c.interes, esperado }] : [];
+  });
 }

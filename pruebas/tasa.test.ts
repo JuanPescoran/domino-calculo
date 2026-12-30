@@ -64,12 +64,7 @@ describe('revisar las cuotas', () => {
     const c = cronogramaDe('ripley');
     for (let k = 0; k < c.cuotas.length - 2; k++) {
       const malo = cambiar(c, k, { interes: c.cuotas[k]!.interes + 3 });
-      expect(revisarCuotas(malo, hallarTasa(malo)).map((d) => [d.cuota, d.que])).toEqual([[k + 1, 'interes']]);
+      expect(revisarCuotas(malo, hallarTasa(malo)).map((d) => d.cuota)).toEqual([k + 1]);
     }
-  });
-
-  it('señala un saldo que no baja lo que dice el capital', () => {
-    const c = cambiar(cronogramaDe('bbva'), 4, { saldo: 7921.77 });
-    expect(revisarCuotas(c, hallarTasa(c))[0]).toEqual({ cuota: 5, que: 'saldo', escrito: 7921.77, esperado: 7821.77 });
   });
 });

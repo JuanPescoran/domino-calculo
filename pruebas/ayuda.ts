@@ -42,5 +42,5 @@ export function prestamo({ monto, tea, cuotas, conteo, seguro = 0, desde = '2025
     if (ultima.capital > medio - ultima.interes) bajo = medio;
     else alto = medio;
   }
-  return { cuotas: correr(redondo(alto)), debia: monto, totalConOtros: true, sinLeer: [] };
+  return { cuotas: correr(redondo(alto)), debia: monto, totalConOtros: true, sinLeer: [], dudosas: [] };
 }

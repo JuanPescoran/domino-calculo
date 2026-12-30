@@ -42,10 +42,9 @@ export interface Tasa {
   tea: number;
 }
 
-/** Una celda que no coincide con la cuenta. */
+/** Un interés que no coincide con la cuenta. */
 export interface Desvio {
   cuota: number;
-  que: 'saldo' | 'interes';
   escrito: number;
   esperado: number;
 }
