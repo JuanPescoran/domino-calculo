@@ -8,8 +8,11 @@ export function interesDe(tasa: Tasa, saldo: number, dias: number): number {
   return saldo * Math.expm1(Math.log1p(tasa.porPeriodo) * (tasa.conteo === 'dias' ? dias : dias / 30));
 }
 
+const esMesEntero = (dias: number | null) => dias === null || (dias > 27 && dias < 32);
+const periodos = (conteo: Tasa['conteo'], dias: number | null) => (conteo === 'dias' ? dias! : esMesEntero(dias) ? 1 : dias! / 30);
+
 const interesDeCuota = (tasa: Tasa, saldo: number, dias: number | null) =>
-  tasa.conteo === 'meses' ? saldo * tasa.porPeriodo : interesDe(tasa, saldo, dias!);
+  saldo * Math.expm1(Math.log1p(tasa.porPeriodo) * periodos(tasa.conteo, dias));
 
 const teaDe = (conteo: Tasa['conteo'], porPeriodo: number) =>
   Math.expm1(Math.log1p(porPeriodo) * (conteo === 'dias' ? DIAS_DEL_ANIO : 12));
@@ -30,7 +33,7 @@ export function hallarTasa(cronograma: Cronograma, anterior?: Tasa): Tasa {
   const opciones = conteos.flatMap((conteo) => {
     const usables = filas.filter((f) => conteo === 'meses' || f.dias);
     if (usables.length < 2) return [];
-    const tasas = usables.map((f) => Math.expm1(Math.log1p(f.interes / f.debia) / (conteo === 'dias' ? f.dias! : 1)));
+    const tasas = usables.map((f) => Math.expm1(Math.log1p(f.interes / f.debia) / periodos(conteo, f.dias)));
     const grandes = usables.map((f, k) => ({ peso: f.debia, tasa: tasas[k]! })).sort((a, b) => b.peso - a.peso);
     const porPeriodo = afinar(conteo, mediana(grandes.slice(0, Math.max(2, Math.ceil(grandes.length / 2))).map((g) => g.tasa)), usables);
     const tasa = { conteo, porPeriodo, tea: teaDe(conteo, porPeriodo) };

@@ -36,6 +36,13 @@ describe('hallar la tasa', () => {
     expect(revisarCuotas(cortas, tasa).map((d) => d.cuota)).toEqual([b!.n]);
   });
 
+  it('si el banco cuenta por meses, una primera cuota de 21 días cobra 21 de 30', () => {
+    const c = prestamo({ monto: 9000, tea: 0.4, cuotas: 12, conteo: 'meses' });
+    const interes = Number((9000 * (1.4 ** (21 / 360) - 1)).toFixed(2));
+    const corta = { ...c, cuotas: c.cuotas.map((x, k) => (k ? x : { ...x, dias: 21, interes })) };
+    expect(revisarCuotas(corta, hallarTasa(corta))).toEqual([]);
+  });
+
   it('pide más cuotas cuando no alcanza', () => {
     const c = cronogramaDe('bbva');
     expect(() => hallarTasa({ ...c, cuotas: c.cuotas.slice(0, 1) })).toThrow('al menos dos cuotas');
