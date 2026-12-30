@@ -10,7 +10,7 @@ const MAXIMO_PRIMERA = 120;
 const CASI_CONSTANTE = 0.1;
 
 interface Linea {
-  n: number;
+  n: number | null;
   fecha: string;
   desde: string | null;
   montos: number[];
@@ -22,13 +22,13 @@ const iguales = (a: Serie, b: Serie) => a.filter((v, k) => cerca(v, b[k]!)).leng
 /** Iguales salvo unas pocas cifras mal copiadas: una como mínimo, o la quinta parte. */
 const seParecen = (a: Serie, b: Serie) => iguales(a, b) >= Math.max(2, a.length - Math.max(1, Math.floor(a.length * PARTE_CON_ERROR)));
 
-function leerLinea(linea: string, orden: number): Linea | null {
+function leerLinea(linea: string): Linea | null {
   const { fechas, resto } = sacarFechas(linea);
   if (!fechas.length) return null;
   const limpio = resto.replace(/(US\$|S\/\.?|\$)/gi, ' ').replace(/(^|\s)[-–](?=\s|$)/g, '$1 0.00 ');
   const montos = (limpio.match(MONTO) ?? []).map((t) => Number(t.replace(/[(),]/g, '')) * (t.startsWith('(') ? -1 : 1));
-  const n = /^\D{0,3}(\d{1,3})(?=[\s|]|$)/.exec(limpio.trimStart())?.[1];
-  return { n: n ? Number(n) : orden, fecha: fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
+  const n = /\d+/.exec(linea.slice(0, linea.search(FECHA)))?.[0];
+  return { n: n && n.length < 4 ? Number(n) : null, fecha: fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
 }
 
 interface Cadena {
@@ -62,8 +62,8 @@ function variacion(interes: Serie, debia: Serie, dias: readonly (number | null)[
 }
 
 const leerLineas = (lineas: string[]) =>
-  lineas.flatMap((original, k) => {
-    const linea = leerLinea(original, k + 1);
+  lineas.flatMap((original) => {
+    const linea = leerLinea(original);
     return linea ? [{ original: original.trim(), linea }] : [];
   });
 
@@ -102,8 +102,9 @@ export function leerCronograma(texto: string): Cronograma {
   });
   if (desembolso) dias[0] ??= diasEntre(desembolso.linea.fecha, filas[0]!.fecha);
   const { otros, conOtros, total } = acompanantes(columnas, roles);
+  const numeradas = filas.every((f) => f.n !== null);
   const cuotas = filas.map((f, k) => ({
-    n: f.n,
+    n: numeradas ? f.n! : k + 1,
     fecha: f.fecha,
     dias: dias[k]!,
     capital: columnas[capital]![k]!,

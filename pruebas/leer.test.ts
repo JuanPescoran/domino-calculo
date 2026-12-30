@@ -50,6 +50,11 @@ describe('leer un cronograma', () => {
     expect(leerCronograma(texto).cuotas).toEqual(cronogramaDe('bbva').cuotas);
   });
 
+  it('sin número de cuota, las cuenta en orden', () => {
+    const texto = textoDe('ripley').replace(/^\d+ /gm, '');
+    expect(leerCronograma(texto).cuotas).toEqual(cronogramaDe('ripley').cuotas);
+  });
+
   it('no necesita la columna del saldo', () => {
     const texto = textoDe('paita-antes').split('\n').map((l) => l.split('\t').slice(0, -1).join('\t')).join('\n');
     expect(leerCronograma(texto).debia).toBeCloseTo(13000, 2);
