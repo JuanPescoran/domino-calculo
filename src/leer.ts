@@ -1,0 +1,149 @@
+import { ErrorDeEntrada } from '../nucleo/errores';
+import { FECHA, diasEntre, sacarFechas } from './fechas';
+import { centimos, mediana, suma, type Cronograma } from './tipos';
+
+const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
+const MINIMO = 3;
+const IGUALES = 0.8;
+const ALTO_AL_MES = 0.25;
+const MAXIMO_PRIMERA = 120;
+
+interface Linea {
+  n: number;
+  fecha: string;
+  desde: string | null;
+  montos: number[];
+}
+type Serie = readonly number[];
+
+const cerca = (a: number, b: number) => Math.abs(a - b) < 0.02;
+const seParecen = (a: Serie, b: Serie) => a.filter((v, k) => cerca(v, b[k]!)).length >= IGUALES * a.length;
+
+function leerLinea(linea: string, orden: number): Linea | null {
+  const { fechas, resto } = sacarFechas(linea);
+  if (!fechas.length) return null;
+  const limpio = resto.replace(/(US\$|S\/\.?|\$)/gi, ' ').replace(/(^|\s)[-–](?=\s|$)/g, '$1 0.00 ');
+  const montos = (limpio.match(MONTO) ?? []).map((t) => Number(t.replace(/[(),]/g, '')) * (t.startsWith('(') ? -1 : 1));
+  const n = /^\D{0,3}(\d{1,3})(?=[\s|]|$)/.exec(limpio.trimStart())?.[1];
+  return { n: n ? Number(n) : orden, fecha: fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
+}
+
+/** Saldo antes de cada cuota, si `saldos` y `capital` forman una cadena. */
+function cadena(saldos: Serie, capital: Serie): number[] | null {
+  const n = saldos.length;
+  const despues = saldos.slice(1).filter((s, k) => cerca(saldos[k]! - capital[k + 1]!, s)).length;
+  if (despues >= IGUALES * (n - 1)) return saldos.map((s, k) => (k ? saldos[k - 1]! : centimos(s + capital[k]!)));
+  const antes = saldos.slice(1).filter((s, k) => cerca(saldos[k]! - capital[k]!, s)).length;
+  return antes >= IGUALES * (n - 1) ? [...saldos] : null;
+}
+
+/** Cuánto varía la tasa que saldría si `interes` fuera el interés sobre `debia`. 0 es una tasa constante. */
+function variacion(interes: Serie, debia: Serie, dias: readonly (number | null)[]): number {
+  const medir = (tasas: number[]) => {
+    const centro = mediana(tasas);
+    return centro > 0 && centro < ALTO_AL_MES ? mediana(tasas.map((t) => Math.abs(t - centro))) / centro : Infinity;
+  };
+  const filas = interes.map((v, k) => ({ v, s: debia[k]!, d: dias[k] })).filter((f) => f.s > 0 && f.v > 0.5);
+  if (filas.length < 2) return Infinity;
+  const porMes = medir(filas.map((f) => f.v / f.s));
+  const conDias = filas.filter((f) => f.d);
+  return Math.min(porMes, conDias.length > 1 ? medir(conDias.map((f) => (Math.log1p(f.v / f.s) / f.d!) * 30)) : Infinity);
+}
+
+const leerLineas = (lineas: string[]) =>
+  lineas.flatMap((original, k) => {
+    const linea = leerLinea(original, k + 1);
+    return linea ? [{ original: original.trim(), linea }] : [];
+  });
+
+function columnasDe(leidas: { linea: Linea }[]): number {
+  const veces = new Map<number, number>();
+  for (const { linea } of leidas) veces.set(linea.montos.length, (veces.get(linea.montos.length) ?? 0) + 1);
+  return [...veces].filter(([n]) => n >= MINIMO).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+}
+
+/** Junta una tabla que llegó con cada celda en su propia línea, como pasa al copiar de algunos PDF. */
+const rearmar = (texto: string) => texto.replace(/\s+/g, ' ').split(new RegExp(String.raw`(?<=\s)(?=\d{1,3} (?:${FECHA.source}))`, 'i'));
+
+/** Lee un cronograma pegado de un PDF, de Excel o de la web del banco. No necesita encabezados: reconoce cada columna por la cuenta. */
+export function leerCronograma(texto: string): Cronograma {
+  let leidas = leerLineas(texto.split(/\r\n|\r|\n/));
+  if (columnasDe(leidas) < MINIMO) leidas = leerLineas(rearmar(texto));
+  const ancho = columnasDe(leidas);
+  const completas = leidas.filter((l) => l.linea.montos.length === ancho);
+  const buenas = completas.map((l) => l.linea).filter((l) => l.montos.filter((m) => m > 0).length > 1);
+  if (buenas.length < 2 || ancho < MINIMO) {
+    throw new ErrorDeEntrada('cronograma', 'No encontré las cuotas. Copia la tabla completa, con la fecha, el capital, el interés y el saldo de cada cuota.');
+  }
+  const filas = [...buenas].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const repetida = filas.find((f, k) => k > 0 && f.fecha === filas[k - 1]!.fecha);
+  if (repetida) throw new ErrorDeEntrada('cronograma', `Hay dos cuotas con la fecha ${repetida.fecha}. Pega un solo cronograma.`);
+  const dias = filas.map((f, k) => (f.desde ? diasEntre(f.desde, f.fecha) : k ? diasEntre(filas[k - 1]!.fecha, f.fecha) : null));
+  const columnas = Array.from({ length: ancho }, (_, c) => filas.map((f) => f.montos[c]!));
+  const roles = reconocer(columnas, dias);
+  if (!roles) {
+    throw new ErrorDeEntrada('cronograma', 'Encontré las cuotas, pero no pude reconocer cuál columna es el capital y cuál el interés. Revisa que no falten columnas.');
+  }
+  const { capital, interes, debia } = roles;
+  const desembolso = leidas.find(({ linea }) => {
+    const antes = diasEntre(linea.fecha, filas[0]!.fecha);
+    return antes > 0 && antes <= MAXIMO_PRIMERA && linea.montos.some((m) => cerca(m, debia[0]!));
+  });
+  if (desembolso) dias[0] ??= diasEntre(desembolso.linea.fecha, filas[0]!.fecha);
+  const { otros, conOtros } = acompanantes(columnas, roles);
+  return {
+    cuotas: filas.map((f, k) => ({
+      n: f.n,
+      fecha: f.fecha,
+      dias: dias[k]!,
+      capital: columnas[capital]![k]!,
+      interes: columnas[interes]![k]!,
+      otros: otros.map((c) => columnas[c]![k]!),
+      saldo: k + 1 < filas.length ? debia[k + 1]! : centimos(debia[k]! - columnas[capital]![k]!),
+    })),
+    debia: debia[0]!,
+    totalConOtros: conOtros,
+    sinLeer: leidas.filter((l) => !completas.includes(l) && l !== desembolso).map((l) => l.original),
+  };
+}
+
+interface Roles {
+  capital: number;
+  interes: number;
+  debia: number[];
+}
+
+function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
+  const hallados: (Roles & { porSaldo: boolean; monto: number })[] = [];
+  columnas.forEach((capital, c) => {
+    if (suma(capital) <= 0) return;
+    const saldos = columnas.map((s, k) => (k === c ? null : cadena(s, capital))).find(Boolean);
+    let queda = suma(capital);
+    const debia = saldos ?? capital.map((v) => { const antes = centimos(queda); queda -= v; return antes; });
+    columnas.forEach((interes, i) => {
+      if (i !== c && variacion(interes, debia, dias) < 0.02) {
+        hallados.push({ capital: c, interes: i, debia, porSaldo: !!saldos, monto: suma(interes) });
+      }
+    });
+  });
+  hallados.sort((a, b) => Number(b.porSaldo) - Number(a.porSaldo) || b.monto - a.monto);
+  return hallados[0] ?? null;
+}
+
+/** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */
+function acompanantes(columnas: Serie[], { capital, interes, debia }: Roles): { otros: number[]; conOtros: boolean } {
+  const base = columnas[capital]!.map((v, k) => v + columnas[interes]![k]!);
+  const queda = debia.map((s, k) => centimos(s - columnas[capital]![k]!));
+  const libres = columnas.map((_, c) => c).filter((c) => c !== capital && c !== interes && !seParecen(columnas[c]!, debia) && !seParecen(columnas[c]!, queda));
+  let mejor: number[] | null = null;
+  let totales: number[] = [];
+  for (let mascara = 0; mascara < 1 << Math.min(libres.length, 8); mascara++) {
+    const grupo = libres.filter((_, b) => mascara & (1 << b));
+    const total = base.map((v, k) => v + suma(grupo.map((c) => columnas[c]![k]!)));
+    const iguales = libres.filter((c) => !grupo.includes(c) && seParecen(columnas[c]!, total));
+    if (iguales.length && grupo.length >= (mejor?.length ?? 0)) [mejor, totales] = [grupo, iguales];
+  }
+  if (mejor?.length) return { otros: mejor, conOtros: true };
+  const sueltas = libres.filter((c) => !totales.includes(c) && suma(columnas[c]!) < suma(base));
+  return { otros: sueltas, conOtros: !totales.length };
+}

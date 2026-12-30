@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { leerCronograma } from '../../src/prestamo/leer';
+import { suma, totalDe } from '../../src/prestamo/tipos';
+import { cronogramaDe, textoDe } from './ayuda';
+
+describe('leer un cronograma', () => {
+  it.each([
+    ['ripley', 36, 8000, 2069.86],
+    ['bbva', 12, 13000, 1030.58],
+    ['paita-antes', 24, 13000, 4492.16],
+    ['paita-menos-cuota', 11, 4623.3, 755.07],
+    ['paita-menos-plazo', 8, 4623.3, 502.92],
+  ])('%s: cuotas, deuda e intereses', (banco, cuotas, debia, intereses) => {
+    const c = cronogramaDe(banco);
+    expect(c.cuotas).toHaveLength(cuotas);
+    expect(c.debia).toBeCloseTo(debia, 2);
+    expect(suma(c.cuotas.map((x) => x.interes))).toBeCloseTo(intereses, 1);
+    expect(suma(c.cuotas.map((x) => x.capital))).toBeCloseTo(debia, 1);
+    expect(c.cuotas.at(-1)!.saldo).toBeCloseTo(0, 2);
+    expect(c.sinLeer).toEqual([]);
+  });
+
+  it('separa los seguros aunque la cuota no los incluya', () => {
+    const c = cronogramaDe('ripley');
+    expect(c.cuotas[0]!.otros).toEqual([24]);
+    expect(totalDe(c.cuotas[0]!)).toBe(293.15);
+  });
+
+  it('acepta la tabla con cada celda en su línea', () => {
+    const filas = textoDe('paita-antes').split('\n').slice(1).join('\n');
+    expect(leerCronograma(filas.replace(/\t/g, '\n'))).toEqual(leerCronograma(filas));
+  });
+
+  it('acepta S/ y separadores de tabla', () => {
+    const texto = textoDe('paita-antes').replace(/\t(?=[\d,]+\.)/g, ' | S/ ');
+    expect(leerCronograma(texto)).toEqual(cronogramaDe('paita-antes'));
+  });
+
+  it('acepta las cuotas de abajo hacia arriba', () => {
+    const texto = textoDe('bbva').trim().split('\n').reverse().join('\n');
+    expect(leerCronograma(texto).cuotas).toEqual(cronogramaDe('bbva').cuotas);
+  });
+
+  it('no necesita la columna del saldo', () => {
+    const texto = textoDe('paita-antes').split('\n').map((l) => l.split('\t').slice(0, -1).join('\t')).join('\n');
+    expect(leerCronograma(texto).debia).toBeCloseTo(13000, 2);
+  });
+
+  it('usa el desembolso para contar los días de la primera cuota', () => {
+    const c = leerCronograma(`Desembolso 03/02/2021 S/ 13,000.00\n${textoDe('paita-antes')}`);
+    expect(c.cuotas[0]!.dias).toBe(28);
+    expect(c.sinLeer).toEqual([]);
+  });
+
+  it('avisa qué fila no pudo leer', () => {
+    const texto = textoDe('paita-antes').replace('\t424.57\t', '\t\t');
+    expect(leerCronograma(texto).sinLeer[0]).toContain('03/05/2021');
+  });
+
+  it.each([
+    ['', 'No encontré las cuotas'],
+    ['hola, adelanté 3,000.00 soles el 27/02/2022', 'No encontré las cuotas'],
+    [`${textoDe('paita-antes')}${textoDe('paita-menos-cuota')}`, 'Hay dos cuotas con la fecha'],
+  ])('explica por qué no pudo', (texto, mensaje) => {
+    expect(() => leerCronograma(texto)).toThrow(mensaje);
+  });
+});
