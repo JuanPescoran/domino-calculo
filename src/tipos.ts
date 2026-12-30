@@ -19,6 +19,14 @@ export interface Cronograma {
   sinLeer: string[];
   /** Cuotas cuyas cifras no cuadran entre sí. Un banco no las publica así: casi siempre es una cifra mal copiada. */
   dudosas: Duda[];
+  /** En qué columna vino cada cosa. Ayuda a leer otro cronograma del mismo banco. */
+  formato?: Formato;
+}
+
+export interface Formato {
+  ancho: number;
+  capital: number;
+  interes: number;
 }
 
 export interface Duda {

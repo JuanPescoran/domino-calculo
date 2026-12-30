@@ -50,6 +50,16 @@ describe('leer un cronograma', () => {
     expect(leerCronograma(texto).cuotas).toEqual(cronogramaDe('bbva').cuotas);
   });
 
+  it('con dos cuotas, sigue el orden del cronograma anterior', () => {
+    const corto = '5\t06/03/2025\t3,042.05\t1,654.09\t73.54\t9.13\t1,736.76\n6\t06/04/2025\t1,387.96\t1,387.96\t52.35\t4.16\t1,444.47';
+    const anterior = { ...cronogramaDe('ripley'), formato: { ancho: 5, capital: 1, interes: 2 } };
+    expect(leerCronograma(corto, anterior).cuotas.map((c) => c.interes)).toEqual([73.54, 52.35]);
+  });
+
+  it('si el orden cambió, lo reconoce de nuevo', () => {
+    expect(leerCronograma(textoDe('bbva'), { ...cronogramaDe('ripley'), formato: { ancho: 6, capital: 2, interes: 1 } })).toEqual(cronogramaDe('bbva'));
+  });
+
   it('sin número de cuota, las cuenta en orden', () => {
     const texto = textoDe('ripley').replace(/^\d+ /gm, '');
     expect(leerCronograma(texto).cuotas).toEqual(cronogramaDe('ripley').cuotas);

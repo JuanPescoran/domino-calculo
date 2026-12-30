@@ -1,6 +1,6 @@
 import { ErrorDeEntrada } from '../nucleo/errores';
 import { FECHA, diasEntre, sacarFechas } from './fechas';
-import { centimos, mediana, suma, type Cronograma, type Duda } from './tipos';
+import { centimos, mediana, suma, type Cronograma, type Duda, type Formato } from './tipos';
 
 const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
 const MINIMO = 3;
@@ -76,8 +76,8 @@ function columnasDe(leidas: { linea: Linea }[]): number {
 /** Junta una tabla que llegó con cada celda en su propia línea, como pasa al copiar de algunos PDF. */
 const rearmar = (texto: string) => texto.replace(/\s+/g, ' ').split(new RegExp(String.raw`(?<=\s)(?=\d{1,3} (?:${FECHA.source}))`, 'i'));
 
-/** Lee un cronograma pegado de un PDF, de Excel o de la web del banco. No necesita encabezados: reconoce cada columna por la cuenta. */
-export function leerCronograma(texto: string): Cronograma {
+/** Lee un cronograma pegado de un PDF, de Excel o de la web del banco. No necesita encabezados: reconoce cada columna por la cuenta. Con `anterior`, prueba primero el orden de ese otro. */
+export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma {
   let leidas = leerLineas(texto.split(/\r\n|\r|\n/));
   if (columnasDe(leidas) < MINIMO) leidas = leerLineas(rearmar(texto));
   const ancho = columnasDe(leidas);
@@ -91,7 +91,7 @@ export function leerCronograma(texto: string): Cronograma {
   if (repetida) throw new ErrorDeEntrada('cronograma', `Hay dos cuotas con la fecha ${repetida.fecha}. Pega un solo cronograma.`);
   const dias = filas.map((f, k) => (f.desde ? diasEntre(f.desde, f.fecha) : k ? diasEntre(filas[k - 1]!.fecha, f.fecha) : null));
   const columnas = Array.from({ length: ancho }, (_, c) => filas.map((f) => f.montos[c]!));
-  const roles = reconocer(columnas, dias);
+  const roles = comoAntes(columnas, anterior?.formato) ?? reconocer(columnas, dias);
   if (!roles) {
     throw new ErrorDeEntrada('cronograma', 'Encontré las cuotas, pero no pude reconocer cuál columna es el capital y cuál el interés. Revisa que no falten columnas.');
   }
@@ -124,6 +124,7 @@ export function leerCronograma(texto: string): Cronograma {
   return {
     cuotas,
     dudosas,
+    formato: { ancho, capital, interes },
     debia: debia[0]!,
     totalConOtros: conOtros,
     sinLeer: leidas.filter((l) => !completas.includes(l) && l !== desembolso).map((l) => l.original),
@@ -148,13 +149,22 @@ function sumandos(columnas: Serie[], libres: number[], base: Serie, total: Serie
   return mejor;
 }
 
+const mejorCadena = (columnas: Serie[], c: number) =>
+  columnas.flatMap((s, k) => (k === c ? [] : (cadena(s, columnas[c]!) ?? []))).sort((a, b) => b.eslabones - a.eslabones)[0];
+
+/** Con dos o tres cuotas no se distingue el interés del seguro. Si el banco usa el mismo orden, no hace falta. */
+function comoAntes(columnas: Serie[], formato?: Formato): Roles | null {
+  if (formato?.ancho !== columnas.length) return null;
+  const debia = mejorCadena(columnas, formato.capital)?.debia;
+  return debia ? { capital: formato.capital, interes: formato.interes, debia } : null;
+}
+
 function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
   const hallados: (Roles & { eslabones: number; respaldo: number; monto: number })[] = [];
   const todas = columnas.map((_, c) => c);
   todas.filter((c) => suma(columnas[c]!) > 0).forEach((c) => {
     const capital = columnas[c]!;
-    const cadenas = columnas.flatMap((s, k) => (k === c ? [] : (cadena(s, capital) ?? [])));
-    const mejor = cadenas.sort((a, b) => b.eslabones - a.eslabones)[0];
+    const mejor = mejorCadena(columnas, c);
     let resta = suma(capital);
     const debia = mejor?.debia ?? capital.map((v) => { const antes = centimos(resta); resta -= v; return antes; });
     const queda = debia.map((s, k) => centimos(s - capital[k]!));
