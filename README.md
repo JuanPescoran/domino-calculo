@@ -48,6 +48,6 @@ npm run pruebas
 npm run compilar
 ```
 
-Una versión nueva: cambia el número en `package.json`, fusiona y sube la etiqueta `vX.Y.Z`. El flujo «Versión» prueba, empaca y la publica en Releases.
+Una versión nueva: cambia el número en `package.json`, fusiona y crea un Release con la etiqueta `vX.Y.Z` desde la página de GitHub, o sube solo la etiqueta. El flujo «Versión» prueba, empaca y deja ahí el archivo. Nunca reemplaza uno que ya está: un número publicado no cambia.
 
 [Por qué está hecho así](docs/decisiones.md) · Licencia MIT.
