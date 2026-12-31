@@ -3,7 +3,7 @@ import { ErrorDeEntrada } from '../src/index.ts';
 import { azar, ERRORES, FORMAS, inventar, juzgar, type Falla } from './banco.ts';
 
 const CASOS = 500;
-const SEMILLA = 5_000_000;
+const SEMILLA = 6_000_000;
 const NOMBRES: Record<Falla, string> = {
   ninguno: 'Todo bien',
   'sin-aplicar': 'El pago nunca se aplicó',

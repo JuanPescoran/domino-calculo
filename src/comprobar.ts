@@ -1,7 +1,7 @@
 import { ErrorDeEntrada } from './errores.ts';
 import { diasEntre } from './fechas.ts';
 import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago.ts';
-import { capitalQueFalta, fechasDudosas, hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
+import { capitalQueFalta, fechasDudosas, mesesEnteros, hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
 import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Duda, type Tasa } from './tipos.ts';
 
 const TOLERANCIA = 1;
@@ -153,9 +153,10 @@ function revisarNuevo(tasa: Tasa, nuevo: Cronograma, alPagar: { reparto: Reparto
   const propio = { ...nuevo, cuotas: [{ ...primera, dias }, ...nuevo.cuotas.slice(1)] };
   const suya = hallarTasa(propio, tasa);
   const hallazgos: Hallazgo[] = suya.tea > tasa.tea + ALZA_DE_TASA ? [{ que: 'tasa', antes: tasa.tea, despues: suya.tea }] : [];
-  for (const desvio of revisarCuotas(propio, suya).filter((d) => d.escrito > d.esperado)) {
-    const conRepetidos = alPagar ? interesDe(tasa, nuevo.debia, dias! + alPagar.reparto.dias) : Infinity;
-    const repite = desvio.cuota === primera.n && Math.abs(desvio.escrito / conRepetidos - 1) < 0.02;
+  const pagados = alPagar?.reparto.dias ?? 0;
+  const repetidos = pagados ? [dias! + pagados, mesesEnteros(dias! + pagados)].map((d) => interesDe(tasa, nuevo.debia, d)) : [];
+  for (const desvio of revisarCuotas(propio, suya, pagados).filter((d) => d.escrito > d.esperado)) {
+    const repite = desvio.cuota === primera.n && repetidos.some((x) => Math.abs(desvio.escrito / x - 1) < 0.02);
     hallazgos.push(repite ? { que: 'dias-repetidos', cuota: primera.n, cobrado: desvio.escrito, corresponde: desvio.esperado } : { que: 'cuota', desvio });
   }
   const corta: Duda[] = capitalQueFalta(propio, tasa) ? [{ cuota: propio.cuotas.at(-1)!.n + 1, por: 'fila' }] : [];

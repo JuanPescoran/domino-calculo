@@ -22,13 +22,13 @@ export function azar(semilla: number) {
   return { entre: (a: number, b: number) => a + siguiente() * (b - a), entero: (a: number, b: number) => Math.floor(a + siguiente() * (b - a + 1)), uno: <T>(xs: readonly T[]) => xs[Math.floor(siguiente() * xs.length)]! };
 }
 
-function cronograma(debe: number, desde: string, fechas: string[], tea: number, porDias: boolean, seguro: number, fija?: number): Fila[] {
+function cronograma(debe: number, desde: string, fechas: string[], tea: number, porDias: boolean, seguro: number, fija?: number, pagados = 0): Fila[] {
   const correr = (cuota: number) => {
     const filas: Fila[] = [];
     let [saldo, previa] = [debe, desde];
     for (const [k, fecha] of fechas.entries()) {
       const dias = entre(previa, fecha);
-      const tiempo = !porDias && (k || (dias > 27 && dias < 32)) ? 1 / 12 : dias / 360;
+      const tiempo = !porDias && (k || (!pagados && dias > 27 && dias < 32)) ? 1 / 12 : dias / 360;
       const [interes, cobro] = [redondo(saldo * ((1 + tea) ** tiempo - 1)), redondo(saldo * seguro)];
       const capital = k === fechas.length - 1 ? saldo : Math.min(saldo, redondo(cuota - interes - cobro));
       saldo = redondo(saldo - capital);
@@ -100,7 +100,7 @@ export function inventar(semilla: number, falla: Falla, otroOrden = false, forma
   const cuota = redondo(original[0]!.capital + original[0]!.interes + original[0]!.seguro);
   const k = r.entero(2, Math.floor(n / 2));
   const [ultima, eleccion] = [original[k - 1]!, r.uno(['plazo', 'cuota'] as const)];
-  const dias = r.entero(falla === 'dias-repetidos' ? 4 : 0, 22);
+  const dias = r.entero(falla === 'dias-repetidos' ? 1 : 0, 22);
   const fecha = mas(ultima.fecha, dias);
   const adelanto = redondo(Math.min(cuota * r.entre(2.2, 7), ultima.saldo * 0.75));
   const interes = redondo(ultima.saldo * ((1 + tea) ** (dias / 360) - 1));
@@ -108,7 +108,7 @@ export function inventar(semilla: number, falla: Falla, otroOrden = false, forma
   const capital = redondo(adelanto - interes - cobro);
   const salta = falla === 'dias-repetidos' ? 0 : r.uno([0, 0, 1]);
   const [quedan, elegida] = [fechas.slice(k + salta), falla === 'eleccion' ? (eleccion === 'plazo' ? 'cuota' : 'plazo') : eleccion];
-  const armar = (saldo: number, tasa: number, modo: Eleccion) => cronograma(redondo(saldo), fecha, quedan, tasa, porDias, seguro, modo === 'plazo' ? cuota : undefined);
+  const armar = (saldo: number, tasa: number, modo: Eleccion) => cronograma(redondo(saldo), fecha, quedan, tasa, porDias, seguro, modo === 'plazo' ? cuota : undefined, dias);
   const bueno = armar(ultima.saldo - capital, tea, eleccion);
   let nuevas = armar(ultima.saldo - capital * (falla === 'capital' ? r.entre(0.4, 0.95) : 1), tea + (falla === 'tasa' ? r.entre(0.01, 0.1) : 0), elegida);
   let desde = k + salta;

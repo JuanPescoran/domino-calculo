@@ -6,23 +6,23 @@ La escribe `pruebas/medicion.test.ts`, y la prueba falla si los números cambian
 |---|---|---|---|---|
 | Todo bien | 0 | 500 | 0 | — |
 | El pago nunca se aplicó | 500 | 500 | 0 | 0.3 % |
-| Se usó para adelantar cuotas | 500 | 500 | 0 | 8.5 % |
+| Se usó para adelantar cuotas | 500 | 500 | 0 | 8.7 % |
 | Llegó menos al capital | 500 | 500 | 0 | 0.1 % |
-| Se redujo lo que no se pidió | 499 | 499 | 1 | 0.1 % |
-| Subió la tasa | 500 | 500 | 0 | 0.8 % |
-| Cobra dos veces los mismos días | 500 | 499 | 0 | 1.0 % |
-| Un interés inflado en una cuota | 500 | 499 | 0 | 3.5 % |
+| Se redujo lo que no se pidió | 500 | 500 | 0 | 0.1 % |
+| Subió la tasa | 500 | 500 | 0 | 1.0 % |
+| Cobra dos veces los mismos días | 499 | 498 | 0 | 1.6 % |
+| Un interés inflado en una cuota | 500 | 499 | 0 | 5.0 % |
 
 ## Cuando el banco lo hizo bien, pero el cronograma llega mal
 
 | Qué pasó al copiar | Avisa que se revise | Pide copiarlo de nuevo | No lo nota, y no acusa | Culpa al banco | De ellas, con columna del total |
 |---|---|---|---|---|---|
-| El nuevo trae las columnas en otro orden | 0 | 3 | 497 | 0 | 0 |
-| Un dígito mal en un monto del nuevo | 432 | 1 | 51 | 16 | 2 |
-| Un dígito mal en una fecha del nuevo | 365 | 88 | 46 | 1 | 1 |
-| Un dígito mal en una fecha del anterior | 406 | 63 | 31 | 0 | 0 |
-| Falta una fila del nuevo | 391 | 72 | 37 | 0 | 0 |
-| Falta una fila del anterior | 481 | 6 | 13 | 0 | 0 |
+| El nuevo trae las columnas en otro orden | 2 | 4 | 494 | 0 | 0 |
+| Un dígito mal en un monto del nuevo | 435 | 3 | 49 | 13 | 0 |
+| Un dígito mal en una fecha del nuevo | 370 | 91 | 39 | 0 | 0 |
+| Un dígito mal en una fecha del anterior | 401 | 75 | 24 | 0 | 0 |
+| Falta una fila del nuevo | 397 | 60 | 43 | 0 | 0 |
+| Falta una fila del anterior | 469 | 13 | 18 | 0 | 0 |
 
 Sin la columna del total no hay con qué comparar: un interés mal copiado se ve igual que uno mal cobrado.
 
