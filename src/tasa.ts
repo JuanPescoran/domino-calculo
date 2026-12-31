@@ -1,4 +1,4 @@
-import { ErrorDeEntrada } from '../nucleo/errores';
+import { ErrorDeEntrada } from './errores';
 import { centimos, mediana, type Cronograma, type Desvio, type Tasa } from './tipos';
 
 const DIAS_DEL_ANIO = 360;

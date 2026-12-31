@@ -1,4 +1,4 @@
-import { ErrorDeEntrada } from '../nucleo/errores';
+import { ErrorDeEntrada } from './errores';
 import { diasEntre } from './fechas';
 import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago';
 import { hallarTasa, interesDe, revisarCuotas } from './tasa';

@@ -1,4 +1,4 @@
-import { ErrorDeEntrada } from '../nucleo/errores';
+import { ErrorDeEntrada } from './errores';
 import { diasEntre } from './fechas';
 import { interesDe, interesDeCuota } from './tasa';
 import { centimos, mediana, suma, totalDe, type Cronograma, type Cuota, type Tasa } from './tipos';
