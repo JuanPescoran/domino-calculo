@@ -38,6 +38,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: paquete
-      - run: gh release create "$GITHUB_REF_NAME" *.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+      - name: Adjunta el paquete al Release, o crea el Release si solo llegó la etiqueta
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" *.tgz --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" *.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
