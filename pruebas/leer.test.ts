@@ -79,7 +79,7 @@ describe('leer un cronograma', () => {
   it('sabe que el total del banco puede no incluir los seguros', () => {
     const texto = textoDe('ripley').replaceAll('293.15', '');
     const filas = cronogramaDe('ripley').cuotas.map((c, k) => `${texto.split('\n')[k + 1]} ${(c.capital + c.interes).toFixed(2)}`);
-    expect(leerCronograma(filas.slice(0, -1).join('\n'))).toMatchObject({ totalConOtros: false, dudosas: [] });
+    expect(leerCronograma(filas.slice(0, -1).join('\n'))).toMatchObject({ totalConOtros: false, dudosas: [{ cuota: 36, por: 'fila' }] });
   });
 
   it.each([

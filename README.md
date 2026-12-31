@@ -9,7 +9,7 @@ La aplicación que lo usa está en [domino](https://github.com/JuanPescoran/domi
 ## Usarlo
 
 ```
-npm install https://github.com/JuanPescoran/domino-calculo/releases/download/v1.0.0/domino-calculo-1.0.0.tgz
+npm install https://github.com/JuanPescoran/domino-calculo/releases/download/v1.1.0/domino-calculo-1.1.0.tgz
 ```
 
 Con npm 12 o superior agrega `--allow-remote=root`: npm ya no baja paquetes de una dirección si no lo permites.

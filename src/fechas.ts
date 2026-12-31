@@ -6,7 +6,7 @@ export const FECHA = new RegExp(
   [
     String.raw`(?<![\d.,])\d{4}-\d{1,2}-\d{1,2}(?!\d)`,
     String.raw`(?<![\d.,])\d{1,2}([/.\-])\d{1,2}\1${ANIO}(?![\d,]|\.\d)`,
-    String.raw`(?<![\d.,])\d{1,2}[/.\- ](?:de )?${NOMBRE}[/.\- ](?:del? )?${ANIO}(?![\d,]|\.\d)`,
+    String.raw`(?<![\d.,])\d{1,2}[/.\- ](?:de )?${NOMBRE}[/.\- ](?:del? )?${ANIO}(?![\d,]|[./\-]\d)`,
   ].join('|'),
   'gi',
 );
@@ -33,5 +33,8 @@ export function normalizar(texto: string): string | null {
   if (dia.getUTCMonth() !== mes - 1 || dia.getUTCDate() !== Number(d)) return null;
   return dia.toISOString().slice(0, 10);
 }
+
+/** Dice si es un día que existe, escrito como AAAA-MM-DD. */
+export const esFecha = (texto: string) => /^\d{4}-\d{2}-\d{2}$/.test(texto) && normalizar(texto) === texto;
 
 export const diasEntre = (desde: string, hasta: string) => (Date.parse(hasta) - Date.parse(desde)) / 86_400_000;

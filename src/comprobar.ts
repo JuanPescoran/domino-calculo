@@ -1,8 +1,8 @@
 import { ErrorDeEntrada } from './errores.ts';
 import { diasEntre } from './fechas.ts';
 import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago.ts';
-import { hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
-import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Tasa } from './tipos.ts';
+import { fechasDudosas, hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
+import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Duda, type Tasa } from './tipos.ts';
 
 const TOLERANCIA = 1;
 const ALZA_DE_TASA = 0.002;
@@ -39,7 +39,7 @@ export interface Veredicto {
   /** El banco tomó el pago como si ya incluyera la cuota de ese mes. */
   saltoCuota: boolean;
   /** Cuotas que hay que volver a copiar antes de reclamar. */
-  dudas: { donde: 'antes' | 'nuevo'; cuota: number }[];
+  dudas: { donde: 'antes' | 'nuevo'; cuota: number; por: Duda['por'] }[];
 }
 
 function resumir(cuotas: Cuota[], conOtros: boolean): Resumen {
@@ -63,10 +63,9 @@ export function comprobarPago(antes: Cronograma, pago: Pago, despues?: Cronogram
   const armar = (eleccion: Eleccion, capital: number, salta: number) =>
     recalcular(antes, tasa, { fecha: pago.fecha, debe: centimos(reparto.debia - capital), pendientes: reparto.pendientes.slice(salta) }, eleccion);
   const desde = antes.cuotas.length - reparto.pendientes.length - 1;
-  const deAntes = new Set(antes.dudosas.map((d) => d.cuota));
   const base = {
     tasa,
-    dudas: antes.cuotas.slice(Math.max(0, desde)).filter((c) => deAntes.has(c.n)).map((c) => ({ donde: 'antes' as const, cuota: c.n })),
+    dudas: dudasDe(antes, tasa, antes.cuotas[Math.max(0, desde)]!.n).map((d) => ({ donde: 'antes' as const, ...d })),
     reparto,
     sinPago: resumir(reparto.pendientes, antes.totalConOtros),
     esperado: resumir(armar(pedida, reparto.capital, 0), antes.totalConOtros),
@@ -97,10 +96,10 @@ export function comprobarPago(antes: Cronograma, pago: Pago, despues?: Cronogram
   if (seAplico && aplicada !== pedida && (aplicada === 'plazo' || bajoLaCuota)) {
     hallazgos.push({ que: 'eleccion', pedida, aplicada, pidio: pago.eleccion !== null });
   }
-  hallazgos.push(...revisarNuevo(tasa, { ...despues, cuotas, debia: debes }, seAplico && salta === previas.length ? { reparto, pago } : null));
+  const suyo = revisarNuevo(tasa, { ...despues, cuotas, debia: debes }, seAplico && salta === previas.length ? { reparto, pago } : null);
+  hallazgos.push(...suyo.hallazgos);
 
   const adelantado = hallazgos.some((h) => h.que === 'adelanto');
-  const dudosas = new Set(despues.dudosas.filter((d) => d.por === 'suma' || d.cuota !== primera.n).map((d) => d.cuota));
   const justo = armar(pedida, reparto.capitalMinimo, salta).filter((c) => adelantado || !seFue(c, primera));
   return {
     ...base,
@@ -109,7 +108,7 @@ export function comprobarPago(antes: Cronograma, pago: Pago, despues?: Cronogram
     hallazgos,
     deMas: hallazgos.length ? Math.max(0, centimos(nuevo.total - suma(justo.map(totalDe)))) : 0,
     saltoCuota: salta === 1,
-    dudas: [...base.dudas, ...cuotas.filter((c) => dudosas.has(c.n)).map((c) => ({ donde: 'nuevo' as const, cuota: c.n }))],
+    dudas: [...base.dudas, ...suyo.dudas.map((d) => ({ donde: 'nuevo' as const, ...d }))],
   };
 }
 
@@ -135,8 +134,15 @@ function porQueDebesMas(antes: Cronograma, reparto: Reparto, pago: Pago, previas
   return { que: 'capital', falta, debes, deberias, cuotaIncluida: incluida ? totalDe(incluida) : null };
 }
 
+/** Lo que hay que volver a copiar desde la cuota `desde`, una vez por cuota. */
+function dudasDe(cronograma: Cronograma, tasa: Tasa, desde: number): Duda[] {
+  const todas = [...cronograma.dudosas, ...fechasDudosas(cronograma, tasa).map((cuota) => ({ cuota, por: 'fecha' as const }))];
+  const importan = todas.filter((d) => d.cuota >= desde || d.por === 'fecha' || d.por === 'fila');
+  return importan.filter((d, k) => importan.findIndex((o) => o.cuota === d.cuota) === k).sort((a, b) => a.cuota - b.cuota);
+}
+
 /** Revisa las cuotas nuevas por dentro. `alPagar` va si la primera es la que sigue al pago. */
-function revisarNuevo(tasa: Tasa, nuevo: Cronograma, alPagar: { reparto: Reparto; pago: Pago } | null): Hallazgo[] {
+function revisarNuevo(tasa: Tasa, nuevo: Cronograma, alPagar: { reparto: Reparto; pago: Pago } | null): { hallazgos: Hallazgo[]; dudas: Duda[] } {
   const primera = nuevo.cuotas[0]!;
   const dias = alPagar ? diasEntre(alPagar.pago.fecha, primera.fecha) : primera.dias;
   const propio = { ...nuevo, cuotas: [{ ...primera, dias }, ...nuevo.cuotas.slice(1)] };
@@ -147,5 +153,6 @@ function revisarNuevo(tasa: Tasa, nuevo: Cronograma, alPagar: { reparto: Reparto
     const repite = desvio.cuota === primera.n && Math.abs(desvio.escrito / conRepetidos - 1) < 0.02;
     hallazgos.push(repite ? { que: 'dias-repetidos', cuota: primera.n, cobrado: desvio.escrito, corresponde: desvio.esperado } : { que: 'cuota', desvio });
   }
-  return hallazgos;
+  const saldoInicial = (d: Duda) => d.cuota === primera.n && d.por === 'saldo';
+  return { hallazgos, dudas: dudasDe({ ...propio, dudosas: nuevo.dudosas.filter((d) => !saldoInicial(d)) }, suya, primera.n) };
 }

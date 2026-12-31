@@ -75,7 +75,7 @@ describe('cuando algo no cuadra', () => {
 
   it('no culpa al banco de una cifra mal copiada', () => {
     const v = juzgar(textoDe('paita-menos-plazo').replace('87.91', '97.91'));
-    expect(v.dudas).toEqual([{ donde: 'nuevo', cuota: 16 }]);
+    expect(v.dudas).toEqual([{ donde: 'nuevo', cuota: 16, por: 'suma' }]);
     expect(redactarReclamo(pago, v)).toBeNull();
   });
 

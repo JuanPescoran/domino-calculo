@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ErrorDeEntrada } from '../src/index.ts';
 import { azar, ERRORES, inventar, juzgar, type Falla } from './banco.ts';
 
-const CASOS = 200;
-const SEMILLA = 500_000;
+const CASOS = 500;
+const SEMILLA = 4_000_000;
 const NOMBRES: Record<Falla, string> = {
   ninguno: 'Todo bien',
   'sin-aplicar': 'El pago nunca se aplicó',
@@ -38,25 +38,46 @@ function medir(falla: Falla) {
   return { sinLeer: CASOS - casos.length, marcados: casos.filter((c) => c.marcado).length, aciertos: casos.filter((c) => c.acierta).length, error: errores.length ? mediana(errores) : null };
 }
 
-/** Cambia un dígito de un monto del cronograma nuevo, como al copiar mal. */
-function malCopiar(semilla: number) {
-  const [caso, r] = [inventar(semilla, 'ninguno'), azar(semilla + 7)];
-  const montos = [...caso.despues.matchAll(/(?<=\t)[\d,]+\.\d\d/g)].filter((m) => m[0].length > 5);
-  const monto = r.uno(montos);
-  const lugar = monto.index + r.uno([...monto[0]].flatMap((d, k) => (/\d/.test(d) ? [k] : [])));
-  const otro = String((Number(caso.despues[lugar]) + r.entero(1, 9)) % 10);
-  const juicio = intentar({ ...caso, despues: caso.despues.slice(0, lugar) + otro + caso.despues.slice(lugar + 1) });
-  return !juicio || juicio.dudas ? 'avisa' : juicio.hallados.length ? 'acusa' : 'calla';
+const COPIAS = ['orden', 'monto', 'fecha', 'fecha-anterior', 'fila'] as const;
+type Copia = (typeof COPIAS)[number];
+const LO_COPIADO: Record<Copia, string> = {
+  orden: 'El nuevo trae las columnas en otro orden',
+  monto: 'Un dígito mal en un monto del nuevo',
+  fecha: 'Un dígito mal en una fecha del nuevo',
+  'fecha-anterior': 'Un dígito mal en una fecha del anterior',
+  fila: 'Falta una fila del nuevo',
+};
+
+/** Un cronograma correcto que llega mal: con otro orden o mal copiado. */
+function copiar(semilla: number, copia: Copia) {
+  const [caso, r] = [inventar(semilla, 'ninguno', copia === 'orden'), azar(semilla + 7)];
+  const donde = copia === 'fecha-anterior' ? 'antes' : 'despues';
+  let texto = caso[donde];
+  if (copia === 'fila') {
+    const filas = texto.split('\n');
+    filas.splice(r.entero(0, filas.length - 1), 1);
+    texto = filas.join('\n');
+  } else if (copia !== 'orden') {
+    const trozo = r.uno([...texto.matchAll(copia === 'monto' ? /(?<=\t)[\d,]+\.\d\d/g : /\d\d\/\d\d\/\d{4}/g)].filter((m) => m[0].length > 5));
+    const lugar = trozo.index + r.uno([...trozo[0]].flatMap((d, k) => (/\d/.test(d) ? [k] : [])));
+    texto = texto.slice(0, lugar) + ((Number(texto[lugar]) + r.entero(1, 9)) % 10) + texto.slice(lugar + 1);
+  }
+  const juicio = intentar({ ...caso, [donde]: texto });
+  if (!juicio) return 'no lee';
+  return juicio.dudas ? 'avisa' : juicio.hallados.length ? 'acusa' : 'calla';
 }
 
 describe('medición', () => {
-  it('encuentra los errores sembrados y no acusa sin motivo', { timeout: 60_000 }, async () => {
+  it('encuentra los errores sembrados y no acusa sin motivo', { timeout: 300_000 }, async () => {
     const filas = ERRORES.map((falla) => ({ falla, ...medir(falla) }));
-    const copias = semillas.map(malCopiar);
-    const veces = (que: string) => copias.filter((c) => c === que).length;
+    const copias = COPIAS.map((copia) => {
+      const salidas = semillas.map((s) => copiar(s, copia));
+      const veces = (que: string) => salidas.filter((x) => x === que).length;
+      return { copia, avisa: veces('avisa'), noLee: veces('no lee'), calla: veces('calla'), acusa: veces('acusa') };
+    });
     expect(filas[0]!.marcados).toBe(0);
     for (const f of filas) expect(f.aciertos, f.falla).toBeGreaterThanOrEqual(CASOS * 0.97);
-    expect(veces('acusa')).toBeLessThanOrEqual(CASOS * 0.02);
+    for (const c of copias) expect(c.acusa, c.copia).toBeLessThanOrEqual(CASOS * 0.01);
     await expect(
       [
         '# Medición del comprobador de pagos anticipados',
@@ -67,15 +88,19 @@ describe('medición', () => {
         '|---|---|---|---|---|',
         ...filas.map((f) => `| ${NOMBRES[f.falla]} | ${f.marcados} | ${f.aciertos} | ${f.sinLeer} | ${f.error === null || f.falla === 'ninguno' ? '—' : `${f.error.toFixed(1)} %`} |`),
         '',
-        `Con un dígito mal copiado en un cronograma correcto: avisa que se revise en ${veces('avisa')} casos, no lo nota en ${veces('calla')} y culpa al banco en ${veces('acusa')}.`,
+        '## Cuando el banco lo hizo bien, pero el cronograma llega mal',
+        '',
+        '| Qué pasó al copiar | Avisa que se revise | Pide copiarlo de nuevo | No lo nota, y no acusa | Culpa al banco |',
+        '|---|---|---|---|---|',
+        ...copias.map((c) => `| ${LO_COPIADO[c.copia]} | ${c.avisa} | ${c.noLee} | ${c.calla} | ${c.acusa} |`),
         '',
         '## Qué no dice',
         '',
         '- El banco de estas pruebas es inventado. Hace sus cuentas con otro código, pero salió del mismo autor: un banco real puede tener una regla que aquí no está.',
         '- De bancos reales hay cinco cronogramas publicados (Ripley, BBVA y Caja Paita) y cuatro repartos de un pago (esos tres y Caja Tacna). Todos cuadran.',
         '- Falta probarlo con cronogramas de personas.',
+        '- Solo cambia una cosa a la vez: no prueba dos errores al copiar juntos.',
         '- Solo soles, un pago anticipado a la vez y un préstamo al día, sin cuotas vencidas.',
-        '- Con dos o tres cuotas por pagar y otro orden de columnas, puede no reconocerlas.',
         '',
       ].join('\n'),
     ).toMatchFileSnapshot('../docs/medicion.md');

@@ -68,8 +68,16 @@ export interface Caso {
   deMas: number;
 }
 
-/** Inventa un préstamo, un pago y lo que hizo el banco. */
-export function inventar(semilla: number, falla: Falla): Caso {
+/** Cómo ordenan las columnas los bancos de estas pruebas. */
+const ORDENES = [
+  ['capital', 'interes', 'seguro', 'total', 'despues'],
+  ['antes', 'capital', 'interes', 'seguro', 'total'],
+  ['total', 'interes', 'capital', 'seguro', 'despues'],
+  ['capital', 'total', 'seguro', 'interes', 'despues'],
+] as const;
+
+/** Inventa un préstamo, un pago y lo que hizo el banco. Con `otroOrden`, el cronograma nuevo trae las columnas cambiadas de lugar. */
+export function inventar(semilla: number, falla: Falla, otroOrden = false): Caso {
   const r = azar(semilla);
   const [porDias, seguro, tea, n] = [r.uno([true, true, false]), r.uno([0, 0.0008, 0.003]), r.entre(0.1, 0.9), r.entero(12, 48)];
   const [debe, inicio] = [r.entero(30, 600) * 100, mas('2024-01-05', r.entero(0, 300))];
@@ -98,8 +106,9 @@ export function inventar(semilla: number, falla: Falla): Caso {
   if (falla === 'adelanto') [nuevas, desde] = [original.slice(k + Math.floor(adelanto / cuota)), k + Math.floor(adelanto / cuota)];
   if (falla === 'dias-repetidos') nuevas[0]!.interes = redondo(nuevas[0]!.interes + (nuevas[0]!.saldo + nuevas[0]!.capital) * ((1 + tea) ** (dias / 360) - 1));
   if (falla === 'cuota') nuevas[r.entero(1, Math.max(1, Math.floor(nuevas.length / 2)))]!.interes *= r.entre(1.03, 1.2);
-  const orden = r.uno([['capital', 'interes', 'seguro', 'total', 'despues'], ['antes', 'capital', 'interes', 'seguro', 'total'], ['total', 'interes', 'capital', 'seguro', 'despues']] as const);
-  return { antes: escribir(original, 1, orden), despues: escribir(nuevas, desde + 1, orden), pago: { fecha, monto: adelanto, eleccion }, deMas: totalDe(nuevas) - totalDe(bueno) };
+  const orden = r.uno(ORDENES);
+  const elNuevo = otroOrden ? azar(semilla + 11).uno(ORDENES.filter((o) => o !== orden)) : orden;
+  return { antes: escribir(original, 1, orden), despues: escribir(nuevas, desde + 1, elNuevo), pago: { fecha, monto: adelanto, eleccion }, deMas: totalDe(nuevas) - totalDe(bueno) };
 }
 
 export function juzgar({ antes, despues, pago }: Caso): { hallados: Hallazgo['que'][]; deMas: number; dudas: number } {

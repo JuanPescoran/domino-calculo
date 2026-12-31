@@ -63,6 +63,32 @@ function afinar(conteo: Tasa['conteo'], inicial: number, filas: { interes: numbe
   return (bajo + alto) / 2;
 }
 
+const PARTE_DE_UN_DIA = 0.15;
+const SIN_PRECISION = 0.4;
+
+/** Cuotas cuya fecha parece mal copiada: cobran el interés de otro número entero de días y la siguiente lo compensa. Si el banco cobra por mes, cobran un mes justo y las fechas dicen otra cosa. */
+export function fechasDudosas(cronograma: Cronograma, tasa: Tasa): number[] {
+  const porMes = tasa.conteo === 'meses';
+  let debia = cronograma.debia;
+  const sobran = cronograma.cuotas.map(({ interes, dias, saldo }) => {
+    const antes = debia;
+    debia = saldo;
+    if (!dias || antes <= 0 || interes <= 0) return null;
+    const margen = PARTE_DE_UN_DIA + 0.01 / interesDe(tasa, antes, 1);
+    if (margen > SIN_PRECISION || (porMes && esMesEntero(dias))) return null;
+    const cobrados = (Math.log1p(interes / antes) / Math.log1p(tasa.porPeriodo)) * (porMes ? 30 : 1);
+    const de = cobrados - dias;
+    const raro = Math.abs(de) > 0.8 && Math.abs(porMes ? cobrados - 30 : de - Math.round(de)) < margen;
+    return { de, margen, raro };
+  });
+  return cronograma.cuotas.flatMap((c, k) => {
+    const [esta, sigue] = [sobran[k], sobran[k + 1]];
+    if (porMes) return k > 0 && esta?.raro && (k === 1 || !sobran[k - 1]?.raro) ? [c.n] : [];
+    if (!esta) return k === 0 && sigue?.raro && !sobran[2]?.raro ? [c.n] : [];
+    return esta.raro && (!sigue || Math.abs(esta.de + sigue.de) < esta.margen + sigue.margen) ? [c.n] : [];
+  });
+}
+
 /** Cuotas cuyo interés no sale de la cuenta. */
 export function revisarCuotas(cronograma: Cronograma, tasa: Tasa): Desvio[] {
   let debia = cronograma.debia;
