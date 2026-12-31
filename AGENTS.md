@@ -20,6 +20,7 @@ Autonomía: 1
 - Quitar o cambiar algo que sale por `src/index.ts` rompe a `domino`: pide un número mayor de versión.
 - Español de Perú. Identificadores sin ñ ni tildes. Cifras con punto decimal y coma de miles.
 - Sin comentarios, salvo documentación de funciones públicas.
+- Una entrada mala lanza `ErrorDeEntrada` con el campo y cómo corregirlo.
 - La duda va a favor del banco: no se acusa sin poder sostenerlo.
 - Un cronograma de una persona real no entra al repositorio, ni sin nombre.
 - Los PR apuntan a `main`.
