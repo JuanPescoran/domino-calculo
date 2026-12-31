@@ -31,8 +31,8 @@ export interface Formato {
 
 export interface Duda {
   cuota: number;
-  /** `suma`: capital, interés y cargos no dan el total. `saldo`: la deuda no baja lo que dice el capital. */
-  por: 'suma' | 'saldo';
+  /** `suma`: capital, interés y cargos no dan el total. `saldo`: la deuda no baja lo que dice el capital. `fecha`: no existe o no calza con el interés. `fila`: falta una cuota o no se pudo leer. */
+  por: 'suma' | 'saldo' | 'fecha' | 'fila';
 }
 
 /** Cómo cobra el interés el banco: por los días que pasaron o lo mismo cada mes. */

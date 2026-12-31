@@ -1,6 +1,6 @@
 import { ErrorDeEntrada } from './errores.ts';
 import { FECHA, diasEntre, sacarFechas } from './fechas.ts';
-import { centimos, mediana, suma, type Cronograma, type Duda, type Formato } from './tipos.ts';
+import { centimos, mediana, suma, type Cronograma, type Duda } from './tipos.ts';
 
 const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
 const MINIMO = 3;
@@ -8,10 +8,13 @@ const PARTE_CON_ERROR = 0.2;
 const ALTO_AL_MES = 0.25;
 const MAXIMO_PRIMERA = 120;
 const CASI_CONSTANTE = 0.1;
+/** Un seguro no llega a la mitad del interés que se cobraba antes. */
+const MITAD_DE_ANTES = 0.5;
 
 interface Linea {
   n: number | null;
-  fecha: string;
+  /** Null si trae una fecha que no existe, como 30/02. */
+  fecha: string | null;
   desde: string | null;
   montos: number[];
 }
@@ -24,11 +27,12 @@ const seParecen = (a: Serie, b: Serie) => iguales(a, b) >= Math.max(2, a.length 
 
 function leerLinea(linea: string): Linea | null {
   const { fechas, resto } = sacarFechas(linea);
-  if (!fechas.length) return null;
+  const imposible = resto.search(FECHA) >= 0;
+  if (!fechas.length && !imposible) return null;
   const limpio = resto.replace(/(US\$|S\/\.?|\$)/gi, ' ').replace(/(^|\s)[-–](?=\s|$)/g, '$1 0.00 ');
   const montos = (limpio.match(MONTO) ?? []).map((t) => Number(t.replace(/[(),]/g, '')) * (t.startsWith('(') ? -1 : 1));
   const n = /\d+/.exec(linea.slice(0, linea.search(FECHA)))?.[0];
-  return { n: n && n.length < 4 ? Number(n) : null, fecha: fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
+  return { n: n && n.length < 4 ? Number(n) : null, fecha: imposible ? null : fechas.at(-1)!, desde: fechas.length > 1 ? fechas[0]! : null, montos };
 }
 
 interface Cadena {
@@ -61,13 +65,20 @@ function variacion(interes: Serie, debia: Serie, dias: readonly (number | null)[
   return Math.min(porMes, conDias.length > 1 ? medir(conDias.map((f) => (Math.log1p(f.v / f.s) / f.d!) * 30)) : Infinity);
 }
 
-const leerLineas = (lineas: string[]) =>
+interface Leida {
+  original: string;
+  linea: Linea;
+}
+type Fechada = Leida & { linea: { fecha: string } };
+const conFecha = (l: Leida): l is Fechada => l.linea.fecha !== null;
+
+const leerLineas = (lineas: string[]): Leida[] =>
   lineas.flatMap((original) => {
     const linea = leerLinea(original);
     return linea ? [{ original: original.trim(), linea }] : [];
   });
 
-function columnasDe(leidas: { linea: Linea }[]): number {
+function columnasDe(leidas: Leida[]): number {
   const veces = new Map<number, number>();
   for (const { linea } of leidas) veces.set(linea.montos.length, (veces.get(linea.montos.length) ?? 0) + 1);
   return [...veces].filter(([n]) => n >= MINIMO).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
@@ -81,7 +92,7 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
   let leidas = leerLineas(texto.split(/\r\n|\r|\n/));
   if (columnasDe(leidas) < MINIMO) leidas = leerLineas(rearmar(texto));
   const ancho = columnasDe(leidas);
-  const completas = leidas.filter((l) => l.linea.montos.length === ancho);
+  const completas = leidas.filter(conFecha).filter((l) => l.linea.montos.length === ancho);
   const buenas = completas.map((l) => l.linea).filter((l) => l.montos.filter((m) => m > 0).length > 1);
   if (buenas.length < 2 || ancho < MINIMO) {
     throw new ErrorDeEntrada('cronograma', 'No encontré las cuotas. Copia la tabla completa, con la fecha, el capital, el interés y el saldo de cada cuota.');
@@ -91,12 +102,12 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
   if (repetida) throw new ErrorDeEntrada('cronograma', `Hay dos cuotas con la fecha ${repetida.fecha}. Pega un solo cronograma.`);
   const dias = filas.map((f, k) => (f.desde ? diasEntre(f.desde, f.fecha) : k ? diasEntre(filas[k - 1]!.fecha, f.fecha) : null));
   const columnas = Array.from({ length: ancho }, (_, c) => filas.map((f) => f.montos[c]!));
-  const roles = comoAntes(columnas, anterior?.formato) ?? reconocer(columnas, dias);
+  const roles = (anterior && comoAntes(columnas, anterior)) ?? reconocer(columnas, dias, anterior && ritmoDe(anterior));
   if (!roles) {
     throw new ErrorDeEntrada('cronograma', 'Encontré las cuotas, pero no pude reconocer cuál columna es el capital y cuál el interés. Revisa que no falten columnas.');
   }
   const { capital, interes, debia } = roles;
-  const desembolso = leidas.find(({ linea }) => {
+  const desembolso = leidas.filter(conFecha).find(({ linea }) => {
     const antes = diasEntre(linea.fecha, filas[0]!.fecha);
     return antes > 0 && antes <= MAXIMO_PRIMERA && linea.montos.some((m) => cerca(m, debia[0]!));
   });
@@ -121,13 +132,20 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
       ...(!cerca(queda[k]!, c.saldo) || referencias.some(({ columna, r }) => !cerca(columna[k]!, r[k]!)) ? [{ cuota: c.n, por: 'saldo' as const }] : []),
     ];
   });
+  const sueltas = leidas.filter((l) => !completas.some((c) => c === l) && l !== desembolso);
+  const perdidas = sueltas.filter((l) => l.linea.montos.length >= Math.max(2, ancho - 1)).map((l): Duda => ({
+    cuota: l.linea.n ?? leidas.slice(0, leidas.indexOf(l)).filter((o) => completas.some((c) => c === o)).length + 1,
+    por: l.linea.fecha === null ? 'fecha' : 'fila',
+  }));
+  const desordenadas = cuotas.filter((c, k) => k > 0 && c.n <= cuotas[k - 1]!.n).map((c): Duda => ({ cuota: c.n, por: 'fecha' }));
+  const incompleto: Duda[] = Math.abs(queda.at(-1)!) > 1 ? [{ cuota: cuotas.at(-1)!.n + 1, por: 'fila' }] : [];
   return {
     cuotas,
-    dudosas,
+    dudosas: [...dudosas, ...perdidas, ...desordenadas, ...incompleto],
     formato: { ancho, capital, interes },
     debia: debia[0]!,
     totalConOtros: conOtros,
-    sinLeer: leidas.filter((l) => !completas.includes(l) && l !== desembolso).map((l) => l.original),
+    sinLeer: sueltas.map((l) => l.original),
   };
 }
 
@@ -152,15 +170,24 @@ function sumandos(columnas: Serie[], libres: number[], base: Serie, total: Serie
 const mejorCadena = (columnas: Serie[], c: number) =>
   columnas.flatMap((s, k) => (k === c ? [] : (cadena(s, columnas[c]!) ?? []))).sort((a, b) => b.eslabones - a.eslabones)[0];
 
-/** Con dos o tres cuotas no se distingue el interés del seguro. Si el banco usa el mismo orden, no hace falta. */
-function comoAntes(columnas: Serie[], formato?: Formato): Roles | null {
-  if (formato?.ancho !== columnas.length) return null;
-  const debia = mejorCadena(columnas, formato.capital)?.debia;
-  return debia ? { capital: formato.capital, interes: formato.interes, debia } : null;
+/** Interés de cada mes sobre la deuda, a grandes rasgos. Sirve para distinguirlo de un seguro o del total. */
+const ritmo = (interes: Serie, debia: Serie) => mediana(interes.flatMap((v, k) => (v > 0 && debia[k]! > 0 ? [v / debia[k]!] : [])));
+const ritmoDe = ({ cuotas, debia }: Cronograma) => ritmo(cuotas.map((c) => c.interes), cuotas.map((_, k) => (k ? cuotas[k - 1]!.saldo : debia)));
+
+/** Con dos o tres cuotas no se distingue el interés del seguro. Vale el orden del cronograma anterior si lo que hay ahí se parece a su interés. */
+function comoAntes(columnas: Serie[], anterior: Cronograma): Roles | null {
+  if (anterior.formato?.ancho !== columnas.length) return null;
+  const { capital, interes } = anterior.formato;
+  const debia = mejorCadena(columnas, capital)?.debia;
+  if (!debia) return null;
+  const veces = ritmo(columnas[interes]!, debia) / ritmoDe(anterior);
+  const libres = columnas.map((_, c) => c).filter((c) => c !== capital && c !== interes);
+  const esTotal = sumandos(columnas, libres, columnas[capital]!, columnas[interes]!)?.length;
+  return veces > MITAD_DE_ANTES && veces < 5 && !esTotal ? { capital, interes, debia } : null;
 }
 
-function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles | null {
-  const hallados: (Roles & { eslabones: number; respaldo: number; monto: number })[] = [];
+function reconocer(columnas: Serie[], dias: readonly (number | null)[], esperado?: number): Roles | null {
+  const hallados: (Roles & { eslabones: number; respaldo: number; lejos: number; monto: number })[] = [];
   const todas = columnas.map((_, c) => c);
   todas.filter((c) => suma(columnas[c]!) > 0).forEach((c) => {
     const capital = columnas[c]!;
@@ -172,10 +199,11 @@ function reconocer(columnas: Serie[], dias: readonly (number | null)[]): Roles |
     for (const i of todas) {
       if (i === c || variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE) continue;
       const esTotal = sumandos(columnas, todas.filter((o) => o !== i && o !== c), capital, columnas[i]!)?.length;
-      if (!esTotal) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, respaldo, monto: suma(columnas[i]!) });
+      const veces = esperado ? ritmo(columnas[i]!, debia) / esperado : 1;
+      if (!esTotal && veces > MITAD_DE_ANTES) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, respaldo, lejos: Math.abs(Math.log(veces)), monto: suma(columnas[i]!) });
     }
   });
-  return hallados.sort((a, b) => b.eslabones - a.eslabones || b.respaldo - a.respaldo || b.monto - a.monto)[0] ?? null;
+  return hallados.sort((a, b) => b.eslabones - a.eslabones || b.respaldo - a.respaldo || a.lejos - b.lejos || b.monto - a.monto)[0] ?? null;
 }
 
 /** Seguros y comisiones: las columnas que, sumadas a capital e interés, dan el total. */

@@ -1,5 +1,5 @@
 import { ErrorDeEntrada } from './errores.ts';
-import { diasEntre } from './fechas.ts';
+import { diasEntre, esFecha } from './fechas.ts';
 import { interesDe, interesDeCuota } from './tasa.ts';
 import { centimos, mediana, suma, totalDe, type Cronograma, type Cuota, type Tasa } from './tipos.ts';
 
@@ -50,6 +50,7 @@ export function modelarCargos(cronograma: Cronograma): Cargos {
 
 /** Cómo está el préstamo el día del pago, antes de pagar. */
 function situar(antes: Cronograma, tasa: Tasa, fecha: string) {
+  if (!esFecha(fecha)) throw new ErrorDeEntrada('fecha', 'Escribe la fecha del pago como AAAA-MM-DD y revisa que ese día exista.');
   const pagadas = antes.cuotas.filter((c) => c.fecha <= fecha);
   const pendientes = antes.cuotas.slice(pagadas.length);
   const proxima = pendientes[0];
@@ -107,7 +108,7 @@ export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, elecci
     for (const { n, fecha } of inicio.pendientes) {
       if (saldo <= 0) break;
       const dias = diasEntre(desde, fecha);
-      const interes = centimos(cuotas.length ? interesDeCuota(tasa, saldo, dias) : interesDe(tasa, saldo, dias));
+      const interes = centimos(interesDeCuota(tasa, saldo, dias));
       const otros = cargos(saldo, dias);
       const capital = fecha === final ? saldo : Math.min(saldo, centimos(cuota - interes - (antes.totalConOtros ? otros : 0)));
       saldo = centimos(saldo - capital);
