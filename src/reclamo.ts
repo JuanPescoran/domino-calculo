@@ -1,5 +1,5 @@
-import type { Hallazgo, Veredicto } from './comprobar';
-import type { Eleccion, Pago } from './pago';
+import type { Hallazgo, Veredicto } from './comprobar.ts';
+import type { Eleccion, Pago } from './pago.ts';
 
 export const soles = (x: number) => `S/ ${x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const porciento = (x: number) => `${(x * 100).toFixed(2)} %`;

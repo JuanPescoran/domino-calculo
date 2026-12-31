@@ -1,7 +1,7 @@
-import { ErrorDeEntrada } from './errores';
-import { diasEntre } from './fechas';
-import { interesDe, interesDeCuota } from './tasa';
-import { centimos, mediana, suma, totalDe, type Cronograma, type Cuota, type Tasa } from './tipos';
+import { ErrorDeEntrada } from './errores.ts';
+import { diasEntre } from './fechas.ts';
+import { interesDe, interesDeCuota } from './tasa.ts';
+import { centimos, mediana, suma, totalDe, type Cronograma, type Cuota, type Tasa } from './tipos.ts';
 
 const ITF = 0.00005;
 

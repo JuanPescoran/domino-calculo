@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { leerCronograma } from '../../src/prestamo/leer';
-import { suma, totalDe } from '../../src/prestamo/tipos';
-import { cronogramaDe, textoDe } from './ayuda';
+import { leerCronograma } from '../src/leer.ts';
+import { suma, totalDe } from '../src/tipos.ts';
+import { cronogramaDe, textoDe } from './ayuda.ts';
 
 describe('leer un cronograma', () => {
   it.each([

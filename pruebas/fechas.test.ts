@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizar, sacarFechas } from '../../src/prestamo/fechas';
+import { normalizar, sacarFechas } from '../src/fechas.ts';
 
 describe('fechas', () => {
   it.each([

@@ -1,6 +1,6 @@
-import { ErrorDeEntrada } from './errores';
-import { FECHA, diasEntre, sacarFechas } from './fechas';
-import { centimos, mediana, suma, type Cronograma, type Duda, type Formato } from './tipos';
+import { ErrorDeEntrada } from './errores.ts';
+import { FECHA, diasEntre, sacarFechas } from './fechas.ts';
+import { centimos, mediana, suma, type Cronograma, type Duda, type Formato } from './tipos.ts';
 
 const MONTO = /\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,2}\)?(?![\d%])/g;
 const MINIMO = 3;

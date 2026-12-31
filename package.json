@@ -1,0 +1,26 @@
+{
+  "name": "domino-calculo",
+  "version": "1.0.0",
+  "description": "Lee un cronograma de préstamo, halla su tasa y comprueba si un pago anticipado se aplicó bien",
+  "type": "module",
+  "license": "MIT",
+  "author": "Juan Pescoran",
+  "repository": { "type": "git", "url": "git+https://github.com/JuanPescoran/domino-calculo.git" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "sideEffects": false,
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "tipos": "tsc --noEmit",
+    "pruebas": "vitest run",
+    "compilar": "tsc -p tsconfig.build.json",
+    "prepack": "npm run compilar"
+  },
+  "devDependencies": {
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

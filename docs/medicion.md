@@ -1,6 +1,6 @@
 # Medición del comprobador de pagos anticipados
 
-La escribe `pruebas/prestamo/medicion.test.ts`, y la prueba falla si los números cambian. Cada fila son 200 préstamos inventados: de S/ 3,000 a S/ 60,000, de 12 a 48 cuotas, con TEA de 10 % a 90 %.
+La escribe `pruebas/medicion.test.ts`, y la prueba falla si los números cambian. Cada fila son 200 préstamos inventados: de S/ 3,000 a S/ 60,000, de 12 a 48 cuotas, con TEA de 10 % a 90 %.
 
 | Lo que hizo el banco | Marcados | Con la causa correcta | No se pudo leer | Error al calcular lo que se paga de más (mediana) |
 |---|---|---|---|---|

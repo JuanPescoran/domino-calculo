@@ -1,4 +1,4 @@
-import { leerCronograma, comprobarPago, type Eleccion, type Hallazgo } from '../../src/prestamo';
+import { leerCronograma, comprobarPago, type Eleccion, type Hallazgo } from '../src/index.ts';
 
 /** Un banco de mentira que hace sus propias cuentas, aparte del código que se prueba. */
 export const ERRORES = ['ninguno', 'sin-aplicar', 'adelanto', 'capital', 'eleccion', 'tasa', 'dias-repetidos', 'cuota'] as const;

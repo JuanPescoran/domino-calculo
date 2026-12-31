@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
-import { leerCronograma } from '../../src/prestamo/leer';
-import type { Cronograma } from '../../src/prestamo/tipos';
+import { leerCronograma } from '../src/leer.ts';
+import type { Cronograma } from '../src/tipos.ts';
 
 const BANCOS = import.meta.glob<string>('./bancos/*.txt', { query: '?raw', import: 'default', eager: true });
 

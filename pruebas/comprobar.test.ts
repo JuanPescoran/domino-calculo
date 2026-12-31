@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { comprobarPago, contar, hallarTasa, leerCronograma, redactarReclamo, type Pago } from '../../src/prestamo';
-import { recalcular } from '../../src/prestamo/pago';
-import { cronogramaDe, textoDe } from './ayuda';
+import { comprobarPago, contar, hallarTasa, leerCronograma, redactarReclamo, type Pago } from '../src/index.ts';
+import { recalcular } from '../src/pago.ts';
+import { cronogramaDe, textoDe } from './ayuda.ts';
 
 const antes = cronogramaDe('paita-antes');
 const pago: Pago = { fecha: '2022-02-27', monto: 3000, eleccion: 'plazo' };

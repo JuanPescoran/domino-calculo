@@ -1,8 +1,8 @@
-import { ErrorDeEntrada } from './errores';
-import { diasEntre } from './fechas';
-import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago';
-import { hallarTasa, interesDe, revisarCuotas } from './tasa';
-import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Tasa } from './tipos';
+import { ErrorDeEntrada } from './errores.ts';
+import { diasEntre } from './fechas.ts';
+import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago.ts';
+import { hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
+import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Tasa } from './tipos.ts';
 
 const TOLERANCIA = 1;
 const ALZA_DE_TASA = 0.002;

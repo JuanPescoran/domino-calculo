@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ErrorDeEntrada } from '../../src/prestamo';
-import { azar, ERRORES, inventar, juzgar, type Falla } from './banco';
+import { ErrorDeEntrada } from '../src/index.ts';
+import { azar, ERRORES, inventar, juzgar, type Falla } from './banco.ts';
 
 const CASOS = 200;
 const SEMILLA = 500_000;
@@ -61,7 +61,7 @@ describe('medición', () => {
       [
         '# Medición del comprobador de pagos anticipados',
         '',
-        `La escribe \`pruebas/prestamo/medicion.test.ts\`, y la prueba falla si los números cambian. Cada fila son ${CASOS} préstamos inventados: de S/ 3,000 a S/ 60,000, de 12 a 48 cuotas, con TEA de 10 % a 90 %.`,
+        `La escribe \`pruebas/medicion.test.ts\`, y la prueba falla si los números cambian. Cada fila son ${CASOS} préstamos inventados: de S/ 3,000 a S/ 60,000, de 12 a 48 cuotas, con TEA de 10 % a 90 %.`,
         '',
         '| Lo que hizo el banco | Marcados | Con la causa correcta | No se pudo leer | Error al calcular lo que se paga de más (mediana) |',
         '|---|---|---|---|---|',
@@ -78,6 +78,6 @@ describe('medición', () => {
         '- Con dos o tres cuotas por pagar y otro orden de columnas, puede no reconocerlas.',
         '',
       ].join('\n'),
-    ).toMatchFileSnapshot('../../docs/medicion.md');
+    ).toMatchFileSnapshot('../docs/medicion.md');
   });
 });

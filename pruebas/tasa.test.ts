@@ -1,8 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { hallarTasa, revisarCuotas } from '../../src/prestamo/tasa';
-import type { Cronograma } from '../../src/prestamo/tipos';
-import { cronogramaDe, prestamo } from './ayuda';
+import { hallarTasa, revisarCuotas } from '../src/tasa.ts';
+import type { Cronograma } from '../src/tipos.ts';
+import { cronogramaDe, prestamo } from './ayuda.ts';
 
 describe('hallar la tasa', () => {
   it.each([

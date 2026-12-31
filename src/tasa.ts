@@ -1,5 +1,5 @@
-import { ErrorDeEntrada } from './errores';
-import { centimos, mediana, type Cronograma, type Desvio, type Tasa } from './tipos';
+import { ErrorDeEntrada } from './errores.ts';
+import { centimos, mediana, type Cronograma, type Desvio, type Tasa } from './tipos.ts';
 
 const DIAS_DEL_ANIO = 360;
 

@@ -1,9 +1,9 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { modelarCargos, montoPara, recalcular, repartir, type Pago } from '../../src/prestamo/pago';
-import { hallarTasa } from '../../src/prestamo/tasa';
-import { centimos, suma, totalDe, type Cronograma, type Tasa } from '../../src/prestamo/tipos';
-import { cronogramaDe, prestamo } from './ayuda';
+import { modelarCargos, montoPara, recalcular, repartir, type Pago } from '../src/pago.ts';
+import { hallarTasa } from '../src/tasa.ts';
+import { centimos, suma, totalDe, type Cronograma, type Tasa } from '../src/tipos.ts';
+import { cronogramaDe, prestamo } from './ayuda.ts';
 
 const teaDe = (tea: number): Tasa => ({ conteo: 'dias', porPeriodo: (1 + tea) ** (1 / 360) - 1, tea });
 const quedan = (fecha: string, saldo: number, siguiente: string, otros: number[]): Cronograma => ({
