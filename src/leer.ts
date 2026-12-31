@@ -10,6 +10,9 @@ const MAXIMO_PRIMERA = 120;
 const CASI_CONSTANTE = 0.1;
 /** Un seguro no llega a la mitad del interés que se cobraba antes. */
 const MITAD_DE_ANTES = 0.5;
+/** La última cuota junta los redondeos de todas y puede no sumar justo. */
+const REDONDEO_FINAL = 0.1;
+const DIAS_DEL_MES = 30.4;
 
 interface Linea {
   n: number | null;
@@ -109,11 +112,17 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
   const { capital, interes, debia } = roles;
   const desembolso = leidas.filter(conFecha).find(({ linea }) => {
     const antes = diasEntre(linea.fecha, filas[0]!.fecha);
-    return antes > 0 && antes <= MAXIMO_PRIMERA && linea.montos.some((m) => cerca(m, debia[0]!));
+    const esCuota = linea.n !== null && linea.n > 0 && linea.n + 1 === filas[0]!.n;
+    const cobros = linea.montos.filter((m) => m > 0 && !cerca(m, debia[0]!));
+    return antes > 0 && antes <= MAXIMO_PRIMERA && !esCuota && cobros.length < 2 && linea.montos.some((m) => cerca(m, debia[0]!));
   });
   if (desembolso) dias[0] ??= diasEntre(desembolso.linea.fecha, filas[0]!.fecha);
   const { otros, conOtros, total } = acompanantes(columnas, roles);
-  const numeradas = filas.every((f) => f.n !== null);
+  const seguidas = filas.filter((f, k) => {
+    const paso = k && f.n !== null ? f.n - (filas[k - 1]!.n ?? NaN) : 0;
+    return paso === 1 || (paso > 1 && paso === Math.round(diasEntre(filas[k - 1]!.fecha, f.fecha) / DIAS_DEL_MES));
+  }).length;
+  const numeradas = filas.every((f) => f.n !== null) && seguidas >= (filas.length - 1) / 2;
   const cuotas = filas.map((f, k) => ({
     n: numeradas ? f.n! : k + 1,
     fecha: f.fecha,
@@ -128,7 +137,7 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
   const dudosas = cuotas.flatMap((c, k): Duda[] => {
     const partes = c.capital + c.interes + (conOtros ? suma(c.otros) : 0);
     return [
-      ...(total !== null && !cerca(columnas[total]![k]!, partes) ? [{ cuota: c.n, por: 'suma' as const }] : []),
+      ...(total !== null && Math.abs(columnas[total]![k]! - partes) >= (k + 1 < cuotas.length ? 0.02 : REDONDEO_FINAL) ? [{ cuota: c.n, por: 'suma' as const }] : []),
       ...(!cerca(queda[k]!, c.saldo) || referencias.some(({ columna, r }) => !cerca(columna[k]!, r[k]!)) ? [{ cuota: c.n, por: 'saldo' as const }] : []),
     ];
   });
@@ -138,11 +147,15 @@ export function leerCronograma(texto: string, anterior?: Cronograma): Cronograma
     por: l.linea.fecha === null ? 'fecha' : 'fila',
   }));
   const desordenadas = cuotas.filter((c, k) => k > 0 && c.n <= cuotas[k - 1]!.n).map((c): Duda => ({ cuota: c.n, por: 'fecha' }));
+  const saltadas = cuotas.flatMap((c, k) => Array.from({ length: k ? Math.max(0, c.n - cuotas[k - 1]!.n - 1) : 0 }, (_, j): Duda => ({ cuota: c.n - 1 - j, por: 'fila' })));
+  const tramos = filas.map((f, k) => (k && f.desde && cuotas[k]!.n === cuotas[k - 1]!.n + 1 ? diasEntre(filas[k - 1]!.fecha, f.desde) : null));
+  const usual = mediana(tramos.filter((t) => t !== null));
+  const cortadas = tramos.flatMap((t, k): Duda[] => (t !== null && t !== usual ? [k - 1, k].map((j) => ({ cuota: cuotas[j]!.n, por: 'fecha' })) : []));
   const incompleto: Duda[] = Math.abs(queda.at(-1)!) > 1 ? [{ cuota: cuotas.at(-1)!.n + 1, por: 'fila' }] : [];
   return {
     cuotas,
-    dudosas: [...dudosas, ...perdidas, ...desordenadas, ...incompleto],
-    formato: { ancho, capital, interes },
+    dudosas: [...dudosas, ...perdidas, ...desordenadas, ...saltadas, ...cortadas, ...incompleto],
+    formato: { ancho, capital, interes, conSaldo: referencias.length > 0 },
     debia: debia[0]!,
     totalConOtros: conOtros,
     sinLeer: sueltas.map((l) => l.original),
@@ -197,10 +210,12 @@ function reconocer(columnas: Serie[], dias: readonly (number | null)[], esperado
     const queda = debia.map((s, k) => centimos(s - capital[k]!));
     const respaldo = Math.max(...columnas.flatMap((s) => [iguales(s, debia), iguales(s, queda)]));
     for (const i of todas) {
-      if (i === c || variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE) continue;
+      const soloDos = debia.length === 2 && esperado && Math.abs(columnas[i]![1]! / debia[1]! / esperado - 1) < CASI_CONSTANTE;
+      if (i === c || (!soloDos && variacion(columnas[i]!, debia, dias) > CASI_CONSTANTE)) continue;
       const esTotal = sumandos(columnas, todas.filter((o) => o !== i && o !== c), capital, columnas[i]!)?.length;
+      const esMasQueCapital = sumandos(columnas, todas.filter((o) => o !== i && o !== c), columnas[i]!, capital)?.length;
       const veces = esperado ? ritmo(columnas[i]!, debia) / esperado : 1;
-      if (!esTotal && veces > MITAD_DE_ANTES) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, respaldo, lejos: Math.abs(Math.log(veces)), monto: suma(columnas[i]!) });
+      if (!esTotal && !esMasQueCapital && veces > MITAD_DE_ANTES) hallados.push({ capital: c, interes: i, debia, eslabones: mejor?.eslabones ?? 0, respaldo, lejos: Math.abs(Math.log(veces)), monto: suma(columnas[i]!) });
     }
   });
   return hallados.sort((a, b) => b.eslabones - a.eslabones || b.respaldo - a.respaldo || a.lejos - b.lejos || b.monto - a.monto)[0] ?? null;

@@ -3,7 +3,7 @@ import { leerCronograma, comprobarPago, type Eleccion, type Hallazgo } from '../
 /** Un banco de mentira que hace sus propias cuentas, aparte del código que se prueba. */
 export const ERRORES = ['ninguno', 'sin-aplicar', 'adelanto', 'capital', 'eleccion', 'tasa', 'dias-repetidos', 'cuota'] as const;
 export type Falla = (typeof ERRORES)[number];
-type Fila = { fecha: string; capital: number; interes: number; seguro: number; saldo: number };
+type Fila = { desde: string; fecha: string; capital: number; interes: number; seguro: number; saldo: number };
 
 const DIA = 86_400_000;
 const redondo = (x: number) => Number(x.toFixed(2));
@@ -32,7 +32,7 @@ function cronograma(debe: number, desde: string, fechas: string[], tea: number, 
       const [interes, cobro] = [redondo(saldo * ((1 + tea) ** tiempo - 1)), redondo(saldo * seguro)];
       const capital = k === fechas.length - 1 ? saldo : Math.min(saldo, redondo(cuota - interes - cobro));
       saldo = redondo(saldo - capital);
-      filas.push({ fecha, capital, interes, seguro: cobro, saldo });
+      filas.push({ desde: previa, fecha, capital, interes, seguro: cobro, saldo });
       previa = fecha;
       if (!saldo) break;
     }
@@ -52,11 +52,20 @@ function cronograma(debe: number, desde: string, fechas: string[], tea: number, 
 
 const monto = (x: number) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function escribir(filas: Fila[], primera: number, orden: readonly string[]) {
+/** Cómo publican sus cronogramas los bancos de estas pruebas. En `corrida`, lo que vence en fin de semana pasa al lunes. */
+export const FORMAS = ['comun', 'dos-fechas', 'sin-saldo', 'sin-total', 'corrida'] as const;
+export type Forma = (typeof FORMAS)[number];
+const FALTAN: Partial<Record<Forma, readonly string[]>> = { 'sin-saldo': ['antes', 'despues'], 'sin-total': ['total'] };
+const alLunes = (fecha: string) => mas(fecha, [1, 0, 0, 0, 0, 0, 2][new Date(fecha).getUTCDay()]!);
+const conBarras = (fecha: string) => fecha.split('-').reverse().join('/');
+
+function escribir(filas: Fila[], primera: number, orden: readonly string[], forma: Forma) {
+  const columnas = orden.filter((c) => !FALTAN[forma]?.includes(c));
   return filas
     .map((f, k) => {
       const celdas: Record<string, number> = { capital: f.capital, interes: f.interes, seguro: f.seguro, total: f.capital + f.interes + f.seguro, despues: f.saldo, antes: f.saldo + f.capital };
-      return [primera + k, f.fecha.split('-').reverse().join('/'), ...orden.map((c) => monto(celdas[c]!))].join('\t');
+      const fechas = forma === 'dos-fechas' ? [f.desde, f.fecha] : [f.fecha];
+      return [primera + k, ...fechas.map(conBarras), ...columnas.map((c) => monto(celdas[c]!))].join('\t');
     })
     .join('\n');
 }
@@ -76,15 +85,16 @@ const ORDENES = [
   ['capital', 'total', 'seguro', 'interes', 'despues'],
 ] as const;
 
-/** Inventa un préstamo, un pago y lo que hizo el banco. Con `otroOrden`, el cronograma nuevo trae las columnas cambiadas de lugar. */
-export function inventar(semilla: number, falla: Falla, otroOrden = false): Caso {
+/** Inventa un préstamo, un pago y lo que hizo el banco. Con `otroOrden`, el cronograma nuevo trae las columnas cambiadas de lugar. `forma` dice cómo lo publica. */
+export function inventar(semilla: number, falla: Falla, otroOrden = false, forma: Forma = 'comun'): Caso {
   const r = azar(semilla);
   const [porDias, seguro, tea, n] = [r.uno([true, true, false]), r.uno([0, 0.0008, 0.003]), r.entre(0.1, 0.9), r.entero(12, 48)];
   const [debe, inicio] = [r.entero(30, 600) * 100, mas('2024-01-05', r.entero(0, 300))];
   const fechas = Array.from({ length: n }, (_, k) => {
     const d = new Date(`${inicio.slice(0, 7)}-${String(Math.min(28, Number(inicio.slice(8)))).padStart(2, '0')}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + k + 1);
-    return d.toISOString().slice(0, 10);
+    const fecha = d.toISOString().slice(0, 10);
+    return forma === 'corrida' ? alLunes(fecha) : fecha;
   });
   const original = cronograma(debe, inicio, fechas, tea, porDias, seguro);
   const cuota = redondo(original[0]!.capital + original[0]!.interes + original[0]!.seguro);
@@ -108,7 +118,7 @@ export function inventar(semilla: number, falla: Falla, otroOrden = false): Caso
   if (falla === 'cuota') nuevas[r.entero(1, Math.max(1, Math.floor(nuevas.length / 2)))]!.interes *= r.entre(1.03, 1.2);
   const orden = r.uno(ORDENES);
   const elNuevo = otroOrden ? azar(semilla + 11).uno(ORDENES.filter((o) => o !== orden)) : orden;
-  return { antes: escribir(original, 1, orden), despues: escribir(nuevas, desde + 1, elNuevo), pago: { fecha, monto: adelanto, eleccion }, deMas: totalDe(nuevas) - totalDe(bueno) };
+  return { antes: escribir(original, 1, orden, forma), despues: escribir(nuevas, desde + 1, elNuevo, forma), pago: { fecha, monto: adelanto, eleccion }, deMas: totalDe(nuevas) - totalDe(bueno) };
 }
 
 export function juzgar({ antes, despues, pago }: Caso): { hallados: Hallazgo['que'][]; deMas: number; dudas: number } {

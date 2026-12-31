@@ -108,7 +108,7 @@ export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, elecci
     for (const { n, fecha } of inicio.pendientes) {
       if (saldo <= 0) break;
       const dias = diasEntre(desde, fecha);
-      const interes = centimos(interesDeCuota(tasa, saldo, dias));
+      const interes = centimos(interesDeCuota(tasa, saldo, dias, cuotas.length > 0));
       const otros = cargos(saldo, dias);
       const capital = fecha === final ? saldo : Math.min(saldo, centimos(cuota - interes - (antes.totalConOtros ? otros : 0)));
       saldo = centimos(saldo - capital);
