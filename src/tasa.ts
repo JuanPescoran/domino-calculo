@@ -18,6 +18,14 @@ const periodos = (conteo: Tasa['conteo'], dias: number | null, sigue: boolean) =
 export const interesDeCuota = (tasa: Tasa, saldo: number, dias: number | null, sigue: boolean) =>
   saldo * Math.expm1(Math.log1p(tasa.porPeriodo) * periodos(tasa.conteo, dias, sigue));
 
+const MES = 30.4;
+/** Los días de un tramo contando cada mes como 30. */
+export const mesesEnteros = (dias: number) => 30 * Math.round(dias / MES);
+
+/** Días que se deben desde un pago hasta la cuota siguiente. Si el banco cobra por mes, descuenta los `pagados` de un mes de 30 y vale lo que más le convenga al banco. */
+export const diasTrasPago = (tasa: Tasa, dias: number, pagados: number) =>
+  tasa.conteo === 'dias' ? dias : Math.max(dias, mesesEnteros(dias + pagados) - pagados);
+
 const teaDe = (conteo: Tasa['conteo'], porPeriodo: number) =>
   Math.expm1(Math.log1p(porPeriodo) * (conteo === 'dias' ? DIAS_DEL_ANIO : 12));
 
@@ -118,14 +126,15 @@ export function capitalQueFalta(cronograma: Cronograma, tasa: Tasa): number {
   return coinciden && falta > Math.max(1, mediana(faltan.map((f) => f.margen))) ? centimos(falta) : 0;
 }
 
-/** Cuotas cuyo interés no sale de la cuenta. */
-export function revisarCuotas(cronograma: Cronograma, tasa: Tasa): Desvio[] {
+/** Cuotas cuyo interés no sale de la cuenta. `pagados` son los días del mes que ya se cobraron al adelantar, justo antes de la primera. */
+export function revisarCuotas(cronograma: Cronograma, tasa: Tasa, pagados = 0): Desvio[] {
   let debia = cronograma.debia;
   return cronograma.cuotas.flatMap((c, k) => {
     const saldo = debia;
     debia = c.saldo;
     if (tasa.conteo === 'dias' && !c.dias) return [];
-    const esperado = centimos(interesDeCuota(tasa, saldo, c.dias, k > 0));
+    const partida = k === 0 && pagados > 0 && c.dias;
+    const esperado = centimos(partida ? interesDe(tasa, saldo, diasTrasPago(tasa, partida, pagados)) : interesDeCuota(tasa, saldo, c.dias, k > 0));
     const difiere = Math.abs(esperado - c.interes) > Math.max(0.05, 0.002 * esperado);
     return difiere ? [{ cuota: c.n, escrito: c.interes, esperado }] : [];
   });

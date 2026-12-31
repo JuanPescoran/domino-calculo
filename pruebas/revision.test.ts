@@ -167,3 +167,21 @@ describe('lo que encontró la revisión', () => {
     expect(comprobarPago(leerCronograma(tabla(porMes)), { fecha: '2026-01-20', monto: 3000, eleccion: null }).dudas).toEqual([]);
   });
 });
+
+describe('un banco que cobra por mes y repite los días ya pagados', () => {
+  const antesPorMes = prestamo({ monto: 9000, tea: 0.3, cuotas: 24, conteo: 'meses' });
+  const mes = 1.3 ** (1 / 12) - 1;
+
+  it.each([1, 3, 10])('pagó %s días después de la cuota y la siguiente trae el mes completo', (dias) => {
+    const suyo: Pago = { fecha: mover(antesPorMes.cuotas[5]!.fecha, dias), monto: 2500, eleccion: 'cuota' };
+    const bien = comprobarPago(antesPorMes, suyo).esperado.cuotas;
+    expect(comprobar(tabla(bien), antesPorMes, suyo)).toEqual({ dudas: [], hallazgos: [], reclamo: null });
+    const mal = bien.map((c, k) => (k ? c : { ...c, interes: Number(((c.saldo + c.capital) * mes).toFixed(2)) }));
+    expect(comprobar(tabla(mal), antesPorMes, suyo).hallazgos).toEqual(['dias-repetidos']);
+  });
+
+  it('si pagó el mismo día de la cuota, el mes completo está bien', () => {
+    const suyo: Pago = { fecha: antesPorMes.cuotas[5]!.fecha, monto: 2500, eleccion: 'cuota' };
+    expect(comprobar(tabla(comprobarPago(antesPorMes, suyo).esperado.cuotas), antesPorMes, suyo)).toEqual({ dudas: [], hallazgos: [], reclamo: null });
+  });
+});

@@ -1,6 +1,6 @@
 import { ErrorDeEntrada } from './errores.ts';
 import { diasEntre, esFecha } from './fechas.ts';
-import { interesDe, interesDeCuota } from './tasa.ts';
+import { diasTrasPago, interesDe, interesDeCuota } from './tasa.ts';
 import { centimos, mediana, suma, totalDe, type Cronograma, type Cuota, type Tasa } from './tipos.ts';
 
 const ITF = 0.00005;
@@ -106,6 +106,8 @@ export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, elecci
   exigirFecha(inicio.fecha);
   const cargos = modelarCargos(antes);
   const final = inicio.pendientes.at(-1)!.fecha;
+  const ultimaPagada = antes.cuotas.filter((c) => c.fecha <= inicio.fecha).at(-1);
+  const pagados = ultimaPagada ? diasEntre(ultimaPagada.fecha, inicio.fecha) : 0;
   const pagaria = (c: Cuota) => c.capital + c.interes + (antes.totalConOtros ? suma(c.otros) : 0);
   const correr = (cuota: number): Cuota[] => {
     let [saldo, desde] = [inicio.debe, inicio.fecha];
@@ -113,7 +115,8 @@ export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, elecci
     for (const { n, fecha } of inicio.pendientes) {
       if (saldo <= 0) break;
       const dias = diasEntre(desde, fecha);
-      const interes = centimos(interesDeCuota(tasa, saldo, dias, cuotas.length > 0));
+      const partida = !cuotas.length && pagados > 0;
+      const interes = centimos(partida ? interesDe(tasa, saldo, diasTrasPago(tasa, dias, pagados)) : interesDeCuota(tasa, saldo, dias, cuotas.length > 0));
       const otros = cargos(saldo, dias);
       const capital = fecha === final ? saldo : Math.min(saldo, centimos(cuota - interes - (antes.totalConOtros ? otros : 0)));
       saldo = centimos(saldo - capital);
