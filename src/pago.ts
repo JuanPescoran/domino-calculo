@@ -48,9 +48,13 @@ export function modelarCargos(cronograma: Cronograma): Cargos {
   return (saldo, dias) => centimos(suma(cargos.map((c) => c.factor * c.base(saldo, dias))));
 }
 
+function exigirFecha(fecha: string) {
+  if (!esFecha(fecha)) throw new ErrorDeEntrada('fecha', 'Escribe la fecha del pago como AAAA-MM-DD y revisa que ese día exista.');
+}
+
 /** Cómo está el préstamo el día del pago, antes de pagar. */
 function situar(antes: Cronograma, tasa: Tasa, fecha: string) {
-  if (!esFecha(fecha)) throw new ErrorDeEntrada('fecha', 'Escribe la fecha del pago como AAAA-MM-DD y revisa que ese día exista.');
+  exigirFecha(fecha);
   const pagadas = antes.cuotas.filter((c) => c.fecha <= fecha);
   const pendientes = antes.cuotas.slice(pagadas.length);
   const proxima = pendientes[0];
@@ -99,6 +103,7 @@ export interface Inicio {
 
 /** Arma el cronograma que corresponde después del pago. */
 export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, eleccion: Eleccion): Cuota[] {
+  exigirFecha(inicio.fecha);
   const cargos = modelarCargos(antes);
   const final = inicio.pendientes.at(-1)!.fecha;
   const pagaria = (c: Cuota) => c.capital + c.interes + (antes.totalConOtros ? suma(c.otros) : 0);

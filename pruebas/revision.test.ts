@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comprobarPago, ErrorDeEntrada, hallarTasa, leerCronograma, montoPara, redactarReclamo, type Cronograma, type Cuota, type Pago } from '../src/index.ts';
+import { comprobarPago, ErrorDeEntrada, hallarTasa, leerCronograma, montoPara, recalcular, redactarReclamo, type Cronograma, type Cuota, type Pago } from '../src/index.ts';
 import { ERRORES, inventar, juzgar } from './banco.ts';
 import { cronogramaDe, prestamo, textoDe } from './ayuda.ts';
 
@@ -112,7 +112,7 @@ describe('dudar solo de lo mal copiado', () => {
   it('una fecha de pago que no existe o viene en otro formato se rechaza', () => {
     const tasa = hallarTasa(antes);
     for (const fecha of ['2022-02-30', '2022-13-01', '2022-2-27', '27/02/2022', '']) {
-      for (const calcular of [() => comprobarPago(antes, { ...pago, fecha }), () => montoPara(antes, tasa, fecha, 5)]) {
+      for (const calcular of [() => comprobarPago(antes, { ...pago, fecha }), () => montoPara(antes, tasa, fecha, 5), () => recalcular(antes, tasa, { fecha, debe: 5000, pendientes: antes.cuotas.slice(12) }, 'plazo')]) {
         expect(calcular, fecha).toThrow(ErrorDeEntrada);
         expect(calcular, fecha).toThrow('AAAA-MM-DD');
       }
