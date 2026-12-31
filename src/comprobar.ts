@@ -1,7 +1,7 @@
 import { ErrorDeEntrada } from './errores.ts';
 import { diasEntre } from './fechas.ts';
 import { cuotaDe, recalcular, repartir, type Eleccion, type Pago, type Reparto } from './pago.ts';
-import { fechasDudosas, hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
+import { capitalQueFalta, fechasDudosas, hallarTasa, interesDe, revisarCuotas } from './tasa.ts';
 import { centimos, suma, totalDe, type Cronograma, type Cuota, type Desvio, type Duda, type Tasa } from './tipos.ts';
 
 const TOLERANCIA = 1;
@@ -96,7 +96,9 @@ export function comprobarPago(antes: Cronograma, pago: Pago, despues?: Cronogram
   if (seAplico && aplicada !== pedida && (aplicada === 'plazo' || bajoLaCuota)) {
     hallazgos.push({ que: 'eleccion', pedida, aplicada, pidio: pago.eleccion !== null });
   }
-  const suyo = revisarNuevo(tasa, { ...despues, cuotas, debia: debes }, seAplico && salta === previas.length ? { reparto, pago } : null);
+  const yaPagada = (d: Duda) => primera !== despues.cuotas[0] && ((d.cuota === primera.n && d.por === 'saldo') || (d.cuota < primera.n && d.por === 'fila' && !despues.sinLeer.length));
+  const dudosas = despues.dudosas.filter((d) => !yaPagada(d));
+  const suyo = revisarNuevo(tasa, { ...despues, cuotas, debia: debes, dudosas }, seAplico && salta === previas.length ? { reparto, pago } : null);
   hallazgos.push(...suyo.hallazgos);
 
   const adelantado = hallazgos.some((h) => h.que === 'adelanto');
@@ -136,7 +138,10 @@ function porQueDebesMas(antes: Cronograma, reparto: Reparto, pago: Pago, previas
 
 /** Lo que hay que volver a copiar desde la cuota `desde`, una vez por cuota. */
 function dudasDe(cronograma: Cronograma, tasa: Tasa, desde: number): Duda[] {
-  const todas = [...cronograma.dudosas, ...fechasDudosas(cronograma, tasa).map((cuota) => ({ cuota, por: 'fecha' as const }))];
+  const todas: Duda[] = [...cronograma.dudosas, ...fechasDudosas(cronograma, tasa).map((cuota) => ({ cuota, por: 'fecha' as const }))];
+  if (cronograma.formato?.conSaldo === false && revisarCuotas(cronograma, tasa).length > cronograma.cuotas.length / 2) {
+    todas.push({ cuota: cronograma.cuotas.at(-1)!.n + 1, por: 'fila' });
+  }
   const importan = todas.filter((d) => d.cuota >= desde || d.por === 'fecha' || d.por === 'fila');
   return importan.filter((d, k) => importan.findIndex((o) => o.cuota === d.cuota) === k).sort((a, b) => a.cuota - b.cuota);
 }
@@ -153,6 +158,6 @@ function revisarNuevo(tasa: Tasa, nuevo: Cronograma, alPagar: { reparto: Reparto
     const repite = desvio.cuota === primera.n && Math.abs(desvio.escrito / conRepetidos - 1) < 0.02;
     hallazgos.push(repite ? { que: 'dias-repetidos', cuota: primera.n, cobrado: desvio.escrito, corresponde: desvio.esperado } : { que: 'cuota', desvio });
   }
-  const saldoInicial = (d: Duda) => d.cuota === primera.n && d.por === 'saldo';
-  return { hallazgos, dudas: dudasDe({ ...propio, dudosas: nuevo.dudosas.filter((d) => !saldoInicial(d)) }, suya, primera.n) };
+  const corta: Duda[] = capitalQueFalta(propio, tasa) ? [{ cuota: propio.cuotas.at(-1)!.n + 1, por: 'fila' }] : [];
+  return { hallazgos, dudas: dudasDe({ ...propio, dudosas: [...propio.dudosas, ...corta] }, suya, primera.n) };
 }

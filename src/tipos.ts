@@ -27,6 +27,8 @@ export interface Formato {
   ancho: number;
   capital: number;
   interes: number;
+  /** Sin columna de saldo, la deuda sale de sumar los capitales y una fila que falte la cambia toda. */
+  conSaldo: boolean;
 }
 
 export interface Duda {

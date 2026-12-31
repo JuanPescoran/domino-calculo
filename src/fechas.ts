@@ -6,7 +6,7 @@ export const FECHA = new RegExp(
   [
     String.raw`(?<![\d.,])\d{4}-\d{1,2}-\d{1,2}(?!\d)`,
     String.raw`(?<![\d.,])\d{1,2}([/.\-])\d{1,2}\1${ANIO}(?![\d,]|\.\d)`,
-    String.raw`(?<![\d.,])\d{1,2}[/.\- ](?:de )?${NOMBRE}[/.\- ](?:del? )?${ANIO}(?![\d,]|[./\-]\d)`,
+    String.raw`(?<![\d.,])\d{1,2}[/.\- ](?:de )?${NOMBRE}[/.\- ](?:del? )?${ANIO}(?![\d,]|[./\-]\d|[/.\- ](?:de )?${NOMBRE})`,
   ].join('|'),
   'gi',
 );
