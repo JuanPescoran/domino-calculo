@@ -48,10 +48,9 @@ export function modelarCargos(cronograma: Cronograma): Cargos {
   return (saldo, dias) => centimos(suma(cargos.map((c) => c.factor * c.base(saldo, dias))));
 }
 
-/** Reparte el pago: primero el interés de los días que pasaron, y lo demás baja la deuda. */
-export function repartir(antes: Cronograma, tasa: Tasa, pago: Pago): Reparto {
-  if (!(pago.monto > 0)) throw new ErrorDeEntrada('monto', 'Escribe cuánto adelantaste, sin contar la cuota del mes.');
-  const pagadas = antes.cuotas.filter((c) => c.fecha <= pago.fecha);
+/** Cómo está el préstamo el día del pago, antes de pagar. */
+function situar(antes: Cronograma, tasa: Tasa, fecha: string) {
+  const pagadas = antes.cuotas.filter((c) => c.fecha <= fecha);
   const pendientes = antes.cuotas.slice(pagadas.length);
   const proxima = pendientes[0];
   if (!proxima) throw new ErrorDeEntrada('fecha', 'La fecha del pago es posterior a la última cuota. Revisa la fecha o el cronograma.');
@@ -60,9 +59,15 @@ export function repartir(antes: Cronograma, tasa: Tasa, pago: Pago): Reparto {
     throw new ErrorDeEntrada('cronograma', 'Falta la cuota anterior al pago. Pega el cronograma desde una cuota antes.');
   }
   const debia = anterior?.saldo ?? antes.debia;
-  const dias = anterior ? diasEntre(anterior.fecha, pago.fecha) : proxima.dias! - diasEntre(pago.fecha, proxima.fecha);
+  const dias = anterior ? diasEntre(anterior.fecha, fecha) : proxima.dias! - diasEntre(fecha, proxima.fecha);
   if (dias < 0) throw new ErrorDeEntrada('fecha', 'La fecha del pago es anterior al préstamo.');
-  const interes = centimos(interesDe(tasa, debia, dias));
+  return { debia, dias, interes: centimos(interesDe(tasa, debia, dias)), pendientes, proxima };
+}
+
+/** Reparte el pago: primero el interés de los días que pasaron, y lo demás baja la deuda. */
+export function repartir(antes: Cronograma, tasa: Tasa, pago: Pago): Reparto {
+  if (!(pago.monto > 0)) throw new ErrorDeEntrada('monto', 'Escribe cuánto adelantaste, sin contar la cuota del mes.');
+  const { debia, dias, interes, pendientes, proxima } = situar(antes, tasa, pago.fecha);
   if (pago.monto >= debia + interes) {
     throw new ErrorDeEntrada('monto', `Con ese monto el préstamo se cancela: ese día debías ${debia.toFixed(2)} de capital. Esta cuenta es para pagos parciales.`);
   }
@@ -121,4 +126,18 @@ export function recalcular(antes: Cronograma, tasa: Tasa, inicio: Inicio, elecci
     else baja = media;
   }
   return correr(centimos(alta));
+}
+
+/** Cuánto hay que adelantar ese día para que queden `quedan` cuotas, pagando lo mismo cada mes. Con 0 se cancela todo. */
+export function montoPara(antes: Cronograma, tasa: Tasa, fecha: string, quedan: number): number {
+  const { debia, interes, pendientes } = situar(antes, tasa, fecha);
+  if (quedan >= pendientes.length) return 0;
+  if (quedan <= 0) return centimos(debia + interes);
+  let [alcanza, pasa] = [0, debia];
+  for (let paso = 0; paso < 40; paso++) {
+    const debe = (alcanza + pasa) / 2;
+    if (recalcular(antes, tasa, { fecha, debe, pendientes }, 'plazo').length <= quedan) alcanza = debe;
+    else pasa = debe;
+  }
+  return centimos(debia + interes - Math.floor(alcanza * 100) / 100);
 }

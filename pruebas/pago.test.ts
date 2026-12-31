@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { modelarCargos, recalcular, repartir, type Pago } from '../../src/prestamo/pago';
+import { modelarCargos, montoPara, recalcular, repartir, type Pago } from '../../src/prestamo/pago';
 import { hallarTasa } from '../../src/prestamo/tasa';
 import { centimos, suma, totalDe, type Cronograma, type Tasa } from '../../src/prestamo/tipos';
 import { cronogramaDe, prestamo } from './ayuda';
@@ -88,4 +88,26 @@ describe('armar el cronograma nuevo', () => {
       }),
       { seed: 11, numRuns: 100 },
     ));
+});
+
+describe('cuánto adelantar', () => {
+  const antes = cronogramaDe('paita-antes');
+  const tasa = hallarTasa(antes);
+  const quedarian = (monto: number) => {
+    const { debia, capital, pendientes } = repartir(antes, tasa, { fecha: '2022-02-27', monto, eleccion: 'plazo' });
+    return recalcular(antes, tasa, { fecha: '2022-02-27', debe: centimos(debia - capital), pendientes }, 'plazo').length;
+  };
+
+  it('con ese monto quedan justo esas cuotas, y con dos soles menos queda una más', () => {
+    for (let quedan = 1; quedan < 12; quedan++) {
+      const monto = montoPara(antes, tasa, '2022-02-27', quedan);
+      expect(quedarian(monto)).toBe(quedan);
+      if (quedan < 11) expect(quedarian(monto - 2)).toBe(quedan + 1);
+    }
+  });
+
+  it('nada para seguir igual, y toda la deuda con su interés para cancelar', () => {
+    expect(montoPara(antes, tasa, '2022-02-27', 12)).toBe(0);
+    expect(montoPara(antes, tasa, '2022-02-27', 0)).toBe(7618.16);
+  });
 });
